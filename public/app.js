@@ -127,13 +127,8 @@ function render() {
   const labels = { all: 'All', right: 'Correct', wrong: 'Wrong', skip: 'Skipped', check: 'To check' };
   const show = f => {
     [...$('filters').children].forEach(b => b.classList.toggle('on', b.dataset.f === f));
-    $('answers').replaceChildren(...qs.filter(q => f === 'all' || q.result === f).map(questionCard));
-    $('grid').replaceChildren(...qs.filter(q => f === 'all' || q.result === f).map(q => {
-      const c = el('div', 'q ' + q.result);
-      c.append(el('b', '', `Q${q.no} (${q.marks > 0 ? '+' : ''}${fmt(q.marks)})`), el('span', '', `Yours: ${q.chosen ?? '—'}`), el('span', '', `Correct: ${q.correct.join(', ') || '?'}`));
-      c.title = `${q.section} | Question ID ${q.id}`;
-      return c;
-    }));
+    $('answers').replaceChildren(...qs.filter(q => f === 'all' || q.result === f).map(q => { const c = questionCard(q); c.dataset.i = qs.indexOf(q); return c; }));
+    $('qmap2').dataset.f = f;
   };
   $('filters').replaceChildren(...Object.entries(labels).map(([f, label]) => {
     const n = f === 'all' ? qs.length : qs.filter(q => q.result === f).length;
@@ -358,10 +353,12 @@ if (window.claude?.use) {
 }
 $('save').onclick = window.claude?.use ? saveHtml : savePdf;
 function openQuestion(i) {
-  $('filters').firstChild.click();
+  // keep the chosen filter if it includes this question, otherwise show all
+  const find = () => [...$('answers').children].find(c => c.dataset.i === String(i));
+  if (!find()) $('filters').firstChild.click();
   showView('questions');
-  const q = $('answers').children[i];
-  q.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const q = find(), go = () => q.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  go(); setTimeout(go, 800); // images loading above can move the question, so align once more
   q.classList.add('flash'); setTimeout(() => q.classList.remove('flash'), 1800);
 }
 const say2 = text => { $('saveMsg').textContent = text; };

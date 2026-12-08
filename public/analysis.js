@@ -42,21 +42,6 @@ function optionPattern(list) {
   });
   return Object.values(map).sort((a, b) => a.option - b.option);
 }
-function advice(stats, t) {
-  const tips = [], scored = stats.filter(x => !x.qualifying && x.max);
-  const ranked = [...scored].sort((a, b) => b.percent - a.percent);
-  if (ranked.length > 1) tips.push(`💪 Strongest section: ${ranked[0].name} (${fmt(ranked[0].percent)}% of marks).`,
-    `📌 Weakest section: ${ranked.at(-1).name} (${fmt(ranked.at(-1).percent)}% of marks). Revise this first.`);
-  scored.forEach(x => {
-    const tried = x.right + x.wrong;
-    if (tried && x.accuracy < 60) tips.push(`🎯 ${x.name}: accuracy is ${fmt(x.accuracy)}%. Strengthen concepts and avoid blind guesses.`);
-    else if (x.attemptRate < 60) tips.push(`⏱️ ${x.name}: you attempted ${fmt(x.attemptRate)}%. Practise timed sets to attempt more.`);
-  });
-  tips.push(t.lost ? `➖ Negative marking cost you ${fmt(t.lost)} marks.` : '✅ You lost no marks to negative marking.');
-  tips.push(`📝 You attempted ${t.total - t.skip} of ${t.total} scoring questions.`);
-  return tips;
-}
-
 function table(id, head, rows) {
   const tr = (cells, tag) => { const r = el('tr'); cells.forEach(c => r.append(el(tag, '', c))); return r; };
   $(id).replaceChildren(...(head ? [tr(head, 'th')] : []), ...rows.map(r => tr(r, 'td')));
@@ -96,6 +81,35 @@ function questionCard(q) {
   card.append(el('p', 'qa-answer', `Your answer: ${q.chosen ?? 'Not answered'} | Correct answer: ${q.correct.join(', ') || 'Not available'}`));
   return card;
 }
+// Question map for the Questions tab: grouped by section, each tile shows the number and marks
+function paintQuestionMap(qs, stats) {
+  const sym = { right: '✓', wrong: '✕', skip: '–', check: '?' };
+  const word = { right: 'Correct', wrong: 'Wrong', skip: 'Skipped', check: 'To check' };
+  const legend = el('div', 'qm-legend');
+  [['right', 'Correct'], ['wrong', 'Wrong'], ['skip', 'Skipped'], ['check', 'To check']].forEach(([k, label]) => {
+    if (qs.some(q => q.result === k)) { const l = el('span', k); l.append(el('i'), label); legend.append(l); }
+  });
+  const groups = stats.map((x, gi) => {
+    const sec = el('section', 'qm-sec ' + (gi < 8 ? 'c' + (gi + 1) : 'c1')), head = el('div', 'qm-head'), tiles = el('div', 'qm-tiles');
+    head.append(el('b', '', x.name + (x.qualifying ? ' (qualifying)' : '')), el('span', '', `✓ ${x.right}  ✕ ${x.wrong}  – ${x.skip}`));
+    const bar = el('div', 'bar');
+    ['right', 'wrong', 'check', 'skip'].forEach(k => { const part = el('i', k); part.style.width = 100 * x[k] / x.total + '%'; bar.append(part); });
+    x.list.forEach(q => {
+      const i = qs.indexOf(q), b = el('button', q.result); b.type = 'button';
+      b.append(el('b', '', q.no), el('span', '', q.result === 'right' || q.result === 'wrong' ? (q.marks > 0 ? '+' : '−') + fmt(Math.abs(q.marks)) : sym[q.result]));
+      b.setAttribute('aria-label', `Question ${q.no}: ${word[q.result].toLowerCase()}`);
+      b.onclick = () => {
+        $('qmap2').querySelectorAll('button.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+        openQuestion(i);
+      };
+      tiles.append(b);
+    });
+    sec.append(head, bar, tiles);
+    return sec;
+  });
+  $('qmap2').replaceChildren(legend, ...groups);
+}
+
 function renderAnalysis(qs, stats, t, scheme) {
   const merit = qs.filter(q => !q.qualifying);
   // one card per section: a ring for the marks share, then the counts
@@ -118,6 +132,8 @@ function renderAnalysis(qs, stats, t, scheme) {
     b.onclick = () => openQuestion(i);
     return b;
   }));
+
+  paintQuestionMap(qs, stats);
 
   // donut: share of questions by result
   const split = [['right', 'Correct', t.right], ['wrong', 'Wrong', t.wrong], ['skip', 'Skipped', t.skip], ['check', 'To check', t.check]].filter(p => p[2]);
@@ -148,11 +164,6 @@ function renderAnalysis(qs, stats, t, scheme) {
   const lines = [el('small', '', `Total ${fmt(t.max)} marks. Negative marking then removed ${fmt(b.negative)} from your correct-answer marks.`)];
   $('breakdown').replaceChildren(bar, legend, ...lines);
 
-  $('insights').replaceChildren(...advice(stats, t).map(x => el('li', '', x)));
-  const scenarios = whatIf(merit);
-  table('whatif', null, scenarios.map(([k, v]) => [k, fmt(v)]));
-  // a bar behind each row, measured against the total marks
-  [...$('whatif').children].forEach((row, i) => row.style.setProperty('--w', Math.max(0, Math.min(100, 100 * scenarios[i][1] / (t.max || 1))) + '%'));
   table('compare', ['Section', 'Questions', 'Tried', 'Correct', 'Wrong', 'Skipped', 'Attempt %', 'Accuracy %', 'Gained', 'Negative', 'Score', 'Out of'],
     [...stats.map(x => [x.name + (x.qualifying ? ' (qualifying)' : ''), x.total, x.attempted, x.right, x.wrong, x.skip, fmt(x.attemptRate), fmt(x.accuracy), fmt(x.gained), fmt(x.lost), fmt(x.score), fmt(x.max)]),
       ['Total (scoring sections)', t.total, t.total - t.skip, t.right, t.wrong, t.skip, fmt(100 * (t.total - t.skip) / (t.total || 1)), fmt(t.accuracy), fmt(t.gained), fmt(t.lost), fmt(t.score), fmt(t.max)]]);
@@ -167,12 +178,5 @@ function renderAnalysis(qs, stats, t, scheme) {
   const opts = optionPattern(qs);
   $('optionCard').hidden = !opts.length;
   table('options', ['Option', 'You picked', 'Your correct picks', 'Correct answer in paper'], opts.map(o => [o.option, o.picked, o.pickedRight, o.correct]));
-
-  $('revise').replaceChildren(...stats.map(x => {
-    const list = r => x.list.filter(q => q.result === r).map(q => 'Q' + q.no).join(', ') || 'None';
-    const d = el('div', 'revise');
-    d.append(el('b', '', x.name), el('div', '', '❌ Wrong: ' + list('wrong')), el('div', '', '⏭️ Skipped: ' + list('skip')));
-    return d;
-  }));
 }
 if (typeof module !== 'undefined') module.exports = { sectionStats, breakdown, whatIf, blocks, optionPattern };
