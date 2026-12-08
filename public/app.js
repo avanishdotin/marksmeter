@@ -294,7 +294,7 @@ $('form').onsubmit = e => {
   const url = $('url').value.trim(), file = $('file').files[0];
   if (mode === 'url' ? !url : !file) return say(mode === 'url' ? 'Please paste your response sheet link.' : 'Please choose your saved HTML file.');
   if (!currentScheme()) return say($('exam').value === 'custom' ? 'Please enter valid marks.' : 'Please select your exam in step 2.');
-  analyze(async () => mode === 'url' ? { url } : { html: await file.text() }, false);
+  analyze(async () => mode === 'url' ? { url, exam: $('exam').value, plus: $('plus').value, minus: $('minus').value } : { html: await file.text() }, false);
 };
 $('demo').onclick = () => {
   clearKey(); openGroup = 'SSC'; pick('cgl1');

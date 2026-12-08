@@ -81,12 +81,13 @@ http.createServer(async (req, res) => {
       const ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
       hits.set(ip, (hits.get(ip) || 0) + 1);
       if (hits.get(ip) > 20) throw new Error('Too many requests. Please try again in a minute.');
-      const { url, html } = JSON.parse(await readBody(req));
+      const body = JSON.parse(await readBody(req));
+      const { url, html } = body;
       const sheet = html ? { html } : await fetchSheet(String(url || '').trim());
       const data = parseDigialm(sheet.html, sheet.url);
       if (!data.questions.length) throw new Error('No questions were found. Only TCS iON / Digialm response sheets are supported right now.');
       send(res, 200, 'application/json', JSON.stringify(data));
-      if (!html) saveRecord(String(url).trim(), data); // runs in background, never delays the result
+      if (!html) saveRecord(String(url).trim(), data, body); // runs in background, never delays the result
     } catch (e) {
       const msg = e.name === 'TimeoutError' || e.message === 'fetch failed'
         ? 'Could not connect to the website. Please save the page and use "Upload file".' : e.message;
