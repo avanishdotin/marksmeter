@@ -64,6 +64,7 @@ const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/ja
   '/card.js': ['card.js', 'text/javascript'],
   '/keyfile.js': ['keyfile.js', 'text/javascript'],
   '/cutoffs.js': ['cutoffs.js', 'text/javascript'],
+  '/stetpdf.js': ['stetpdf.js', 'text/javascript'],
   '/config.js': ['config.js', 'text/javascript'], '/wake.js': ['wake.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/demo.html': ['demo.html', 'text/html'],
   '/robots.txt': ['robots.txt', 'text/plain'],
   '/favicon.ico': ['favicon.ico', 'image/x-icon'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-192.png': ['icon-192.png', 'image/png'], '/sitemap.xml': ['sitemap.xml', 'application/xml'] };

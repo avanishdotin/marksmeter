@@ -242,7 +242,7 @@ $('paste').onclick = async () => {
   try { $('url').value = (await navigator.clipboard.readText()).trim(); }
   catch { $('url').focus(); say('Could not read the clipboard. Long-press the box and choose Paste.'); }
 };
-const showFile = () => { $('fileName').textContent = $('file').files[0]?.name || 'Tap to choose, or drop your saved .html file here'; };
+const showFile = () => { $('fileName').textContent = $('file').files[0]?.name || 'Tap to choose, or drop your .html file or Bihar STET PDF here'; };
 $('file').onchange = showFile;
 ['dragover', 'drop'].forEach(n => $('drop').addEventListener(n, e => {
   e.preventDefault();
@@ -289,11 +289,23 @@ async function analyze(getBody, demo) {
   } catch (err) { say(err instanceof TypeError || err instanceof SyntaxError ? 'Could not reach the server. Please try again.' : err.message); }
   finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
 }
+// STET response PDF is read in the browser, so it is not sent to the server
+async function analyzePdf(file) {
+  $('go').disabled = $('demo').disabled = true; $('go').textContent = 'Calculating… please wait';
+  say(''); $('result').hidden = true; data = null;
+  try {
+    if (!/^stet/.test($('exam').value)) throw new Error('For a PDF, select Bihar STET Paper 1 or Paper 2 in step 2.');
+    data = await readStetPdf(file); isDemo = false;
+    if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) { say(err.message); }
+  finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
+}
 $('form').onsubmit = e => {
   e.preventDefault();
   const url = $('url').value.trim(), file = $('file').files[0];
-  if (mode === 'url' ? !url : !file) return say(mode === 'url' ? 'Please paste your response sheet link.' : 'Please choose your saved HTML file.');
+  if (mode === 'url' ? !url : !file) return say(mode === 'url' ? 'Please paste your response sheet link.' : 'Please choose your saved HTML file or STET PDF.');
   if (!currentScheme()) return say($('exam').value === 'custom' ? 'Please enter valid marks.' : 'Please select your exam in step 2.');
+  if (mode === 'file' && /\.pdf$/i.test(file.name)) return analyzePdf(file);
   analyze(async () => mode === 'url' ? { url, exam: $('exam').value, plus: $('plus').value, minus: $('minus').value } : { html: await file.text() }, false);
 };
 $('demo').onclick = () => {

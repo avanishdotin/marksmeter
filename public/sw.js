@@ -1,7 +1,7 @@
 // Keeps a copy of the page on the visitor's device. Fresh files are used when the server is awake;
 // the saved copy is shown while the server sleeps, instead of the host's "Application loading" screen.
-const CACHE = 'marksmeter-v7';
-const SHELL = ['/', '/style.css', '/config.js', '/exams.js', '/score.js', '/cutoffs.js', '/keyfile.js', '/analysis.js', '/card.js', '/wake.js', '/app.js'];
+const CACHE = 'marksmeter-v8';
+const SHELL = ['/', '/style.css', '/config.js', '/exams.js', '/score.js', '/cutoffs.js', '/keyfile.js', '/stetpdf.js', '/analysis.js', '/card.js', '/wake.js', '/app.js'];
 const ours = r => r && r.ok && r.headers.get('X-App') === 'marksmeter';
 
 self.addEventListener('install', e => {
