@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { parseDigialm } = require('./parser');
+const { saveRecord } = require('./store');
 
 const PORT = process.env.PORT || 3000;
 const MAX = 8 * 1024 * 1024;
@@ -85,6 +86,7 @@ http.createServer(async (req, res) => {
       const data = parseDigialm(sheet.html, sheet.url);
       if (!data.questions.length) throw new Error('No questions were found. Only TCS iON / Digialm response sheets are supported right now.');
       send(res, 200, 'application/json', JSON.stringify(data));
+      if (!html) saveRecord(String(url).trim(), data); // runs in background, never delays the result
     } catch (e) {
       const msg = e.name === 'TimeoutError' || e.message === 'fetch failed'
         ? 'Could not connect to the website. Please save the page and use "Upload file".' : e.message;
