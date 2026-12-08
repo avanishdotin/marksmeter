@@ -36,7 +36,7 @@ while the server wakes up.
 - GATE marks assume the standard 65-question order.
 - No normalisation, rank or percentile.
 - "Save full report" downloads a self-contained HTML file with the whole analysis.
-- If `SHEET_URL` and `SHEET_SECRET` are set, candidate details and result of each analysed link are saved to your Google Sheet. Uploaded files are not saved.
+- If `SHEET_URL` and `SHEET_SECRET` are set, candidate details and result of each analysed link are saved to your Google Sheet. For STET PDF uploads, details and result are saved too (not the file). HTML uploads are not saved.
 - Regenerate the demo sheet with `node test/sample.js`.
 
 ## Cutoffs and sharing

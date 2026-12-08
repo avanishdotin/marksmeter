@@ -18,6 +18,17 @@ function resultFor(data, choice) {
   };
 }
 
+// Checks what the browser sends after reading a STET PDF
+function pdfSheet({ exam, info, answers }) {
+  const option = v => /^[1-4]$/.test(v);
+  if (!/^stet[12]$/.test(exam) || !Array.isArray(info) || !Array.isArray(answers) || !answers.length || answers.length > 150
+    || !answers.every(a => Array.isArray(a) && (a[0] === null || option(a[0])) && option(a[1]))) throw new Error('Bad data');
+  return {
+    info: info.slice(0, 8).map(([k, v]) => [String(k).slice(0, 50), String(v).slice(0, 200)]),
+    questions: answers.map(([chosen, correct]) => ({ chosen, correct: [correct], section: 'STET', status: chosen ? 'Answered' : 'Not Answered' }))
+  };
+}
+
 async function saveRecord(data, choice = {}) {
   const { SHEET_URL, SHEET_SECRET } = process.env;
   if (!SHEET_URL || !SHEET_SECRET) return;
@@ -35,4 +46,4 @@ async function saveRecord(data, choice = {}) {
     if (reply !== 'ok') console.error('Sheet save failed:', r.status);
   } catch (e) { console.error('Sheet save failed:', e.name); }
 }
-module.exports = { saveRecord, resultFor };
+module.exports = { saveRecord, resultFor, pdfSheet };

@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { parseDigialm } = require('./parser');
-const { saveRecord } = require('./store');
+const { saveRecord, pdfSheet } = require('./store');
 
 const PORT = process.env.PORT || 3000;
 const MAX = 8 * 1024 * 1024;
@@ -75,6 +75,18 @@ http.createServer(async (req, res) => {
   if (route.startsWith('/api/') && SITES.includes(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
   // used by the page to see whether the server is awake
   if (route === '/api/health') return send(res, 200, 'application/json', JSON.stringify({ app: 'marksmeter' }));
+  if (req.method === 'POST' && route === '/api/pdf-result') {
+    try {
+      const forwarded = process.env.TRUST_PROXY && req.headers['x-forwarded-for'];
+      const ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
+      hits.set(ip, (hits.get(ip) || 0) + 1);
+      if (hits.get(ip) > 20) throw new Error('Too many requests.');
+      const body = JSON.parse(await readBody(req));
+      saveRecord(pdfSheet(body), body);
+      send(res, 200, 'application/json', '{"ok":true}');
+    } catch (e) { send(res, 400, 'application/json', JSON.stringify({ error: 'Not saved.' })); }
+    return;
+  }
   if (req.method === 'POST' && route === '/api/analyze') {
     try {
       // behind a hosting proxy, set TRUST_PROXY=1 so each visitor gets a separate limit

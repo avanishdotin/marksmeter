@@ -289,13 +289,18 @@ async function analyze(getBody, demo) {
   } catch (err) { say(err instanceof TypeError || err instanceof SyntaxError ? 'Could not reach the server. Please try again.' : err.message); }
   finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
 }
-// STET response PDF is read in the browser, so it is not sent to the server
+// STET response PDF is read in the browser; only candidate details and answers are sent, not the file
+function savePdfResult(sheet, exam) {
+  const body = JSON.stringify({ exam, info: sheet.info, answers: sheet.questions.map(q => [q.chosen, q.correct[0]]) });
+  serverReady().then(() => fetch(apiUrl('/api/pdf-result'), { method: 'POST', body })).catch(() => {});
+}
 async function analyzePdf(file) {
   $('go').disabled = $('demo').disabled = true; $('go').textContent = 'Calculating… please wait';
   say(''); $('result').hidden = true; data = null;
   try {
     if (!/^stet/.test($('exam').value)) throw new Error('For a PDF, select Bihar STET Paper 1 or Paper 2 in step 2.');
     data = await readStetPdf(file); isDemo = false;
+    savePdfResult(data, $('exam').value);
     if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
   } catch (err) { say(err.message); }
   finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
