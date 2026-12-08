@@ -36,7 +36,7 @@ while the server wakes up.
 - GATE marks assume the standard 65-question order.
 - No normalisation, rank or percentile.
 - "Save full report" downloads a self-contained HTML file with the whole analysis.
-- If `SHEET_URL` and `SHEET_SECRET` are set, each analysed link and its data are saved to your Google Sheet. Uploaded files are not saved.
+- If `SHEET_URL` and `SHEET_SECRET` are set, candidate details and result of each analysed link are saved to your Google Sheet. Uploaded files are not saved.
 - Regenerate the demo sheet with `node test/sample.js`.
 
 ## Cutoffs and sharing
@@ -47,7 +47,7 @@ Previous cutoffs and minimum qualifying marks are in `public/cutoffs.js`. Update
 
 The API service redirects every page address (not /api) to the first address in `SITE_ORIGIN`, so Google sees one website. Set the Render health check path of the API service to `/api/health`.
 
-## Save submitted links to a Google Sheet
+## Save results to a Google Sheet
 1. Create a new Google Sheet (keep it private).
 2. Extensions > Apps Script, paste `apps-script.gs`, set your own `SECRET`.
 3. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Copy the /exec URL.
