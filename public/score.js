@@ -10,6 +10,7 @@ function numberMatches(chosen, key) {
 }
 function judge(q, countReview) {
   if (q.bonus) return 'right'; // "marks to all" in the answer key
+  if (q.unread) return 'check';
   const review = /marked for review/i.test(q.status);
   if (q.chosen == null || /not answered|not attempted/i.test(q.status) || (review && !countReview)) return 'skip';
   if (!q.correct.length) return 'check';

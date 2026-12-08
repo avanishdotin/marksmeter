@@ -118,7 +118,7 @@ function render() {
   if (s.gate && maxAll !== 100) warnings.push(`This sheet adds up to ${maxAll} marks instead of 100, so the GATE question order may differ. Verify the marks.`);
   const unchecked = qs.filter(q => q.result === 'check').length;
   if (s.questions && s.questions !== qs.length) warnings.push(`${s.name} is expected to have ${s.questions} questions, but this sheet has ${qs.length}. Please check that the correct exam is selected.`);
-  if (unchecked) warnings.push(`${unchecked} attempted question(s) could not be checked automatically (dropped or unusual format). They are not included in the score.`);
+  if (unchecked) warnings.push(`${unchecked} question(s) could not be checked automatically (unreadable, dropped or unusual format). They are not included in the score.`);
   $('warn').hidden = !warnings.length;
   $('warn').textContent = '⚠️ ' + warnings.join(' ');
 
@@ -291,7 +291,7 @@ async function analyze(getBody, demo) {
 }
 // STET response PDF is read in the browser; only candidate details and answers are sent, not the file
 function savePdfResult(sheet, exam) {
-  const body = JSON.stringify({ exam, info: sheet.info, answers: sheet.questions.map(q => [q.chosen, q.correct[0]]) });
+  const body = JSON.stringify({ exam, info: sheet.info, answers: sheet.questions.filter(q => !q.unread).map(q => [q.chosen, q.correct[0]]) });
   serverReady().then(() => fetch(apiUrl('/api/pdf-result'), { method: 'POST', body })).catch(() => {});
 }
 async function analyzePdf(file) {
