@@ -55,6 +55,16 @@ const EXAMS = [
     ['hpclje', 'HPCL Junior Executive', 170, .25], ['ongccbt', 'ONGC Engineer / Geologist CBT', 85, 0], ['nalco', 'NALCO Non-Executive', 100, 0],
     ['fciag3', 'FCI Assistant Grade 3 Phase 1', 100, .25]].map(([id, name, questions, minus]) => ({
     id, group: 'PSU', name, plus: 1, minus, questions, note: (id === 'fciag3' ? 'Sources differ on negative marking (1/4 or 1/3). ' : '') + 'The pattern can change between recruitments. Please verify with the official notice.' })),
+  ...[
+    ['isrosc', 'ISRO ICRB Scientist/Engineer SC', 1, THIRD, 95, 'Part I (1 mark each) and Part II (2 marks each) make up the 20-mark aptitude part, with no negative marking.',
+      [{ match: /part[\s_-]*ii\b/i, plus: 2, minus: 0 }, { match: /part[\s_-]*i\b/i, plus: 1, minus: 0 },
+        { match: /part[\s_-]*b\b|aptitude/i, plus: 20 / 15, minus: 0 }]],
+    ['isrota', 'ISRO Technical / Scientific Assistant', 1, .33, 80],
+    ['isrotech', 'ISRO Technician B / Draughtsman B', 1, .33, 80],
+    ['drdo1', 'DRDO CEPTAM Tier 1 (STA-B / Technician A)', 1, .25, 150, 'Sources differ on negative marking.'],
+    ['drdo2', 'DRDO CEPTAM Tier 2 (STA-B)', 1, .25, 120, 'Sources differ on negative marking.']
+  ].map(([id, name, plus, minus, questions, note = '', rules]) => ({
+    id, group: 'ISRO and DRDO', name, plus, minus, questions, rules, note: (note + ' Please verify with the official notice.').trim() })),
   { id: 'ugcnet', group: 'NET (UGC / CSIR)', name: 'UGC NET (Paper 1 + 2)', plus: 2, minus: 0, questions: 150, needsKey: true },
   // CSIR NET: [id, name, questions on the paper, Part A/B/C as [marks, negative, questions to attempt]]
   ...[['life', 'Life Sciences', 145, [2, .5, 15], [2, .5, 35], [4, 1, 25]],

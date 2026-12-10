@@ -109,4 +109,94 @@ async function readStetPdf(file) {
   try { await addQuestionImages(pdf, pages, sheet.questions); } catch (e) { console.error('Question pictures failed:', e); }
   return sheet;
 }
-if (typeof module !== 'undefined') module.exports = { parseStetRows, questionSlices };
+/* TCS iON / Digialm response sheet saved as PDF (any exam).
+   The right answer is shown only by colour (green tick), so the option lines are checked on the drawn page. */
+function parseDigialmLines(lines) {
+  const info = [], questions = [];
+  let q = null, section = 'General', answers = false;
+  for (const l of lines) {
+    const heading = l.left.match(/^Section\s*:\s*(.+)$/);
+    if (heading) { section = heading[1].trim(); answers = false; continue; }
+    if (/^Q\.\s*\d+/.test(l.left)) {
+      q = { no: questions.length + 1, id: '', section, numeric: false, type: '', optionIds: {}, status: '', chosen: null, correct: [],
+        body: { text: '', images: [], missing: 0 }, options: [], at: { page: l.page, top: l.top }, marks: [] };
+      questions.push(q); answers = false;
+    }
+    if (!q) {
+      const m = l.left.match(/^(Participant ID|Participant Name|Candidate Name|Registration (?:Number|No\.?)|Roll (?:Number|No\.?)|Test Cent(?:er|re) Name|Test Date|Test Time|Subject)\s*:?\s*(.+)$/i);
+      if (m) info.push([m[1], m[2].trim()]);
+      continue;
+    }
+    if (/^Ans\b/.test(l.left)) answers = true;
+    const option = answers && l.left.match(/^(?:Ans\s*)?([1-8])\s*\./);
+    if (option) q.marks.push({ label: option[1], page: l.page, x: l.x, y: l.top });
+    let m;
+    if ((m = l.right.match(/Question ID\s*:\s*(\d+)/))) { q.id = m[1]; answers = false; }
+    if ((m = l.right.match(/Option (\d) ID\s*:\s*(\d+)/))) q.optionIds[m[1]] = m[2];
+    if ((m = l.right.match(/Question Type\s*:\s*(\w+)/))) q.type = m[1].toUpperCase();
+    if ((m = l.right.match(/Status\s*:\s*(.+)/))) q.status = m[1].trim();
+    if ((m = l.right.match(/Chosen Option\s*:\s*([\d, ]+)/))) q.chosen = m[1].trim();
+    if ((m = (l.left + ' ' + l.right).match(/Given\s*Answer\s*:\s*(-?[\d.]+)?/))) { q.numeric = true; q.chosen = m[1] || null; }
+  }
+  return { info, questions };
+}
+
+// colour of the tick or cross and the option text beside it
+function optionColour(ctx, x, y, scale) {
+  const d = ctx.getImageData(Math.max(0, (x - 28) * scale), Math.max(0, (y - 11) * scale), 60 * scale, 14 * scale).data;
+  let green = 0, red = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const [r, g, b] = [d[i], d[i + 1], d[i + 2]];
+    if (g > r + 40 && g > b + 20) green++;
+    else if (r > g + 70 && r > b + 70) red++;
+  }
+  return green > 8 && green > red ? 'green' : red > 8 ? 'red' : '';
+}
+
+async function readDigialmPdf(file) {
+  if (file.size > 20 * 1024 * 1024) throw new Error('The PDF is too large (limit 20 MB).');
+  const lib = await pdfLib();
+  let pdf;
+  try { pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise; }
+  catch { throw new Error('This PDF could not be opened.'); }
+  const lines = [], heights = [];
+  for (let n = 0; n < Math.min(pdf.numPages, 200); n++) {
+    const page = await pdf.getPage(n + 1), view = page.getViewport({ scale: 1 });
+    heights.push(view.height);
+    const items = (await page.getTextContent()).items.filter(i => i.str && Math.abs(i.transform[1]) < 0.01) // no watermark
+      .map(i => { const [x, top] = view.convertToViewportPoint(i.transform[4], i.transform[5]); return { str: i.str, x, top }; })
+      .sort((a, b) => a.top - b.top);
+    const rows = [];
+    items.forEach(i => { const r = rows[rows.length - 1]; if (r && i.top - r[0].top <= 3) r.push(i); else rows.push([i]); });
+    rows.forEach(r => {
+      r.sort((a, b) => a.x - b.x);
+      const join = list => list.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+      const left = r.filter(i => i.x < view.width * 0.55);
+      const first = left.find(i => /^\s*[1-8]/.test(i.str));
+      lines.push({ page: n, top: r[0].top, x: first ? first.x : 0, left: join(left), right: join(r.filter(i => i.x >= view.width * 0.55)) });
+    });
+  }
+  const sheet = parseDigialmLines(lines);
+  if (!sheet.questions.length || !sheet.questions.some(q => q.status || q.id))
+    throw new Error('No questions were found. Upload a TCS iON / Digialm response sheet PDF with text (not a photo or scan).');
+  const scale = 1.5, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  for (let n = 0; n < heights.length; n++) {
+    const mine = sheet.questions.flatMap(q => q.marks.filter(m => m.page === n).map(m => [q, m]));
+    if (!mine.length) continue;
+    const page = await pdf.getPage(n + 1), viewport = page.getViewport({ scale });
+    canvas.width = viewport.width; canvas.height = viewport.height;
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    mine.forEach(([q, m]) => {
+      const colour = optionColour(ctx, m.x, m.y, scale);
+      if (colour) q.coloured = true;
+      if (colour === 'green') q.correct.push(m.label);
+    });
+  }
+  canvas.width = canvas.height = 0;
+  const pages = heights.map((height, n) => ({ height, marks: sheet.questions.filter(q => q.at.page === n).map(q => ({ no: q.no, top: q.at.top })) }));
+  // ticks or crosses present but no right option: mark "To check" instead of guessing
+  sheet.questions.forEach(q => { q.unread = !!q.coloured && !q.correct.length; delete q.marks; delete q.at; delete q.coloured; });
+  try { await addQuestionImages(pdf, pages, sheet.questions); } catch (e) { console.error('Question pictures failed:', e); }
+  return sheet;
+}
+if (typeof module !== 'undefined') module.exports = { parseStetRows, questionSlices, parseDigialmLines };

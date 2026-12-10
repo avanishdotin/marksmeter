@@ -90,6 +90,10 @@ near(tally(evaluate(questions, exam('upco'))).max, questions.length * 1.25);
 // PSU group and part-wise limits
 assert.strictEqual(EXAMS.filter(e => e.group === 'PSU').length, 12);
 assert.strictEqual(new Set(EXAMS.map(e => e.id)).size, EXAMS.length);
+{
+  const q = section => ({ section, status: 'Answered', chosen: '1', correct: ['1'], type: 'MCQ' });
+  assert.deepStrictEqual(evaluate(['Computer Science', 'Part I', 'Part II'].map(q), exam('isrosc')).map(x => x.marks), [1, 1, 2]);
+}
 EXAMS.filter(e => e.id.startsWith('csir')).forEach(e => {
   const paper = ['A', 'B', 'C'].flatMap(p => Array.from({ length: 60 }, (_, i) => ({ section: `Part ${p}`, status: 'Not Answered', chosen: null, correct: [], type: 'MCQ' })));
   near(tally(evaluate(paper, e)).max, 200, e.id);
