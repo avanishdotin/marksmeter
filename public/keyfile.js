@@ -18,7 +18,9 @@ function parseKey(lines, questions) {
     if (found.has(id) && found.get(id).toUpperCase() !== answer.toUpperCase()) clash.add(id);
     else found.set(id, answer);
   };
-  const rows = lines.map(l => String(l).replace(/["']/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const rows = lines.map(l => String(l).replace(/["']/g, ' ').replace(/\s+/g, ' ')
+    // some PDFs split "CS-2" and "-60.25" with spaces
+    .replace(/\b([A-Za-z]{2}) ?- ?(\d) /, '$1-$2 ').replace(/(^| )- (?=\d)/g, '$1-').trim()).filter(Boolean);
   // 1. match by question ID (NTA style tables, any number of columns)
   const byId = new Map(questions.filter(q => String(q.id).length >= 3).map(q => [String(q.id), q]));
   const tokens = rows.join(' ').split(/[\s,;|]+/).filter(Boolean);

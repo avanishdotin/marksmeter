@@ -87,6 +87,9 @@ function render() {
   }
   const key = keyLines && parseKey(keyLines, data.questions);
   const keyed = key?.count ? applyKey(data.questions, key.text) : { questions: data.questions, matched: key ? 0 : null };
+  // shuffled options: only typed numbers can be checked, unless the key is written in the sheet's own order
+  const shuffled = data.noOptionIds && !keyLines?.some(l => /SHEET-ORDER/i.test(l));
+  if (shuffled) keyed.questions = keyed.questions.map(q => (q.numeric || q.bonus ? q : { ...q, correct: [] }));
   if (key) keyStatus(keyed.matched ? `✅ Matched ${keyed.matched} of ${data.questions.length} questions.`
     : '⚠️ No answers in this file match your response sheet. Check that it is the key for your paper and session.');
   if (!keyed.questions.some(q => q.correct.length)) {
@@ -156,6 +159,8 @@ function render() {
   say2('');
   $('demoTag').hidden = !isDemo;
   if (data !== shownData) { shownData = data; showView('overview'); }
+  if (data.save && data !== savedData) { savedData = data; saveResult(keyed.questions); }
+  if (shuffled) say('This sheet shuffles the options, so MCQ and MSQ answers are marked "To check". Only numerical answers are scored.');
   $('result').hidden = false;
   return true;
 }
@@ -279,14 +284,17 @@ async function analyze(getBody, demo) {
     const r = await fetch(apiUrl('/api/analyze'), { method: 'POST', body: JSON.stringify(await getBody()) });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    data = j; isDemo = demo;
+    data = j; isDemo = demo; data.save = !demo && mode === 'file';
     if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
   } catch (err) { say(err instanceof TypeError || err instanceof SyntaxError ? 'Could not reach the server. Please try again.' : err.message); }
   finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
 }
-// STET response PDF is read in the browser; only candidate details and answers are sent, not the file
-function savePdfResult(sheet, exam) {
-  const body = JSON.stringify({ exam, info: sheet.info, answers: sheet.questions.filter(q => !q.unread).map(q => [q.chosen, q.correct[0]]) });
+// uploaded files stay in the browser; only candidate details and answers are sent
+let savedData = null;
+function saveResult(questions) {
+  const exam = $('exam').value;
+  const body = JSON.stringify({ exam, plus: $('plus').value, minus: $('minus').value, info: [['Exam', currentScheme().name], ...data.info],
+    questions: questions.filter(q => !q.unread).map(({ section, chosen, correct, numeric, type, status, bonus }) => ({ section, chosen, correct, numeric, type, status, bonus })) });
   serverReady().then(() => fetch(apiUrl('/api/pdf-result'), { method: 'POST', body })).catch(() => {});
 }
 async function analyzePdf(file) {
@@ -296,7 +304,8 @@ async function analyzePdf(file) {
     if (!$('exam').value) throw new Error('Select your exam in step 2.');
     const stet = /^stet/.test($('exam').value);
     data = await (stet ? readStetPdf(file) : readDigialmPdf(file)); isDemo = false;
-    if (stet) savePdfResult(data, $('exam').value);
+    if (!stet && currentScheme().gate && data.noOptionIds) data.questions = paperOrder(data.questions);
+    data.save = true;
     if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
   } catch (err) { say(err.message); }
   finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }

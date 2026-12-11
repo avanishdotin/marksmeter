@@ -11,21 +11,24 @@ function resultFor(data, choice) {
   if (scheme && choice.exam === 'custom' && !(scheme.plus > 0 && scheme.minus >= 0)) scheme = undefined;
   const t = tally(evaluate(data.questions, scheme || { plus: 0, minus: 0 }).filter(q => !q.qualifying));
   const keyed = data.questions.some(q => q.correct.length);
+  const open = data.questions.filter(q => q.chosen && !q.correct.length).length;
+  const score = Math.round(t.score * 100) / 100;
   return {
     total: t.total, attempted: t.total - t.skip,
     correct: keyed ? t.right : 'No answer key', wrong: keyed ? t.wrong : 'No answer key',
-    marks: !keyed ? 'No answer key' : !scheme ? 'Exam not received' : Math.round(t.score * 100) / 100
+    marks: !keyed ? 'No answer key' : !scheme ? 'Exam not received' : open ? `${score} (partial, ${open} not checked)` : score
   };
 }
 
-// Checks what the browser sends after reading a STET PDF
-function pdfSheet({ exam, info, answers }) {
-  const option = v => /^[1-4]$/.test(v);
-  if (!/^stet[12]$/.test(exam) || !Array.isArray(info) || !Array.isArray(answers) || !answers.length || answers.length > 150
-    || !answers.every(a => Array.isArray(a) && (a[0] === null || option(a[0])) && option(a[1]))) throw new Error('Bad data');
+// Checks what the browser sends after reading an uploaded file
+function pdfSheet({ exam, info, questions }) {
+  const text = (v, n = 60) => (v === null || v === undefined ? null : String(v).slice(0, n));
+  if (!(exam === 'custom' || EXAMS.some(e => e.id === exam)) || !Array.isArray(info) || !Array.isArray(questions)
+    || !questions.length || questions.length > 300 || !questions.every(q => q && Array.isArray(q.correct))) throw new Error('Bad data');
   return {
-    info: info.slice(0, 8).map(([k, v]) => [String(k).slice(0, 50), String(v).slice(0, 200)]),
-    questions: answers.map(([chosen, correct]) => ({ chosen, correct: [correct], section: 'STET', status: chosen ? 'Answered' : 'Not Answered' }))
+    info: info.slice(0, 9).map(([k, v]) => [String(k).slice(0, 50), String(v).slice(0, 200)]),
+    questions: questions.map(q => ({ section: text(q.section) || 'General', chosen: text(q.chosen), correct: q.correct.slice(0, 8).map(c => text(c)),
+      numeric: !!q.numeric, type: text(q.type) || '', status: text(q.status) || '', bonus: !!q.bonus }))
   };
 }
 

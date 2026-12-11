@@ -123,7 +123,7 @@ function parseDigialmLines(lines) {
       questions.push(q); answers = false;
     }
     if (!q) {
-      const m = l.left.match(/^(Participant ID|Participant Name|Candidate Name|Registration (?:Number|No\.?)|Roll (?:Number|No\.?)|Test Cent(?:er|re) Name|Test Date|Test Time|Subject)\s*:?\s*(.+)$/i);
+      const m = l.left.match(/^(Participant ID|Participant Name|Candidate ID|Candidate Name|Registration (?:Number|No\.?)|Roll (?:Number|No\.?)|Test Cent(?:er|re) Name|Test Date|Test Time|Subject)\s*:?\s*(.+)$/i);
       if (m) info.push([m[1], m[2].trim()]);
       continue;
     }
@@ -133,9 +133,10 @@ function parseDigialmLines(lines) {
     let m;
     if ((m = l.right.match(/Question ID\s*:\s*(\d+)/))) { q.id = m[1]; answers = false; }
     if ((m = l.right.match(/Option (\d) ID\s*:\s*(\d+)/))) q.optionIds[m[1]] = m[2];
-    if ((m = l.right.match(/Question Type\s*:\s*(\w+)/))) q.type = m[1].toUpperCase();
+    if ((m = l.right.match(/Question Type\s*:\s*(\w+)/))) { q.type = m[1].toUpperCase(); if (q.type === 'NAT') q.numeric = true; }
     if ((m = l.right.match(/Status\s*:\s*(.+)/))) q.status = m[1].trim();
-    if ((m = l.right.match(/Chosen Option\s*:\s*([\d, ]+)/))) q.chosen = m[1].trim();
+    if ((m = l.right.match(/Chosen Option\s*:\s*([A-H\d](?:\s*,\s*[A-H\d])*)/))) q.chosen = m[1].trim();
+    if ((m = l.left.match(/^Given\s*(-?[\d.]+)$/))) { q.numeric = true; q.chosen = m[1]; }
     if ((m = (l.left + ' ' + l.right).match(/Given\s*Answer\s*:\s*(-?[\d.]+)?/))) { q.numeric = true; q.chosen = m[1] || null; }
   }
   return { info, questions };
@@ -197,6 +198,13 @@ async function readDigialmPdf(file) {
   // ticks or crosses present but no right option: mark "To check" instead of guessing
   sheet.questions.forEach(q => { q.unread = !!q.coloured && !q.correct.length; delete q.marks; delete q.at; delete q.coloured; });
   try { await addQuestionImages(pdf, pages, sheet.questions); } catch (e) { console.error('Question pictures failed:', e); }
+  // no ticks and no option IDs: the order of options cannot be matched with an official key
+  sheet.noOptionIds = sheet.questions.every(q => !q.correct.length && !Object.keys(q.optionIds).length);
   return sheet;
+}
+// GATE shuffles questions on screen; question IDs follow the official paper and key
+function paperOrder(questions) {
+  const part = q => /aptitude/i.test(q.section) ? 0 : 1;
+  return [...questions].sort((a, b) => part(a) - part(b) || Number(a.id) - Number(b.id)).map((q, i) => ({ ...q, no: i + 1 }));
 }
 if (typeof module !== 'undefined') module.exports = { parseStetRows, questionSlices, parseDigialmLines };
