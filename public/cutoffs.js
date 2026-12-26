@@ -113,6 +113,7 @@ const CUTOFFS = (() => {
   none('gd', 'SSC GD cutoffs are state-wise and differ for male, female and each category, so there is no single number. Type your state\'s cutoff below.');
   none('ntpc1 ntpc2 alp1 alp2 rrbje1 rrbje2 rrbtech rrbpara groupd', 'RRB cutoffs differ for every zone and post, so there is no single number. Type your zone\'s cutoff below.');
   none('rpf rpfsi ibacio ibsa upco dsssbprt dsssb dsssbpgt tre4', NOPREV);
+  none('isrosc isrota isrotech drdo1 drdo2', NOPREV);
   none('ugcnet', 'UGC NET cutoffs are percentile based and change in every session, so we do not estimate them.');
   none('dpmts ibmts', NOPREV);
   none('bhelet sailmt iocl pgcildt aaiatc cilmt ntpcae belpe hpclje ongccbt nalco fciag3',

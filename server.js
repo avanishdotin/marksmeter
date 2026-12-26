@@ -2,6 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { parseDigialm } = require('./parser');
+const { saveRecord, pdfSheet } = require('./store');
 
 const PORT = process.env.PORT || 3000;
 const MAX = 8 * 1024 * 1024;
@@ -17,31 +18,13 @@ function checkUrl(raw) {
   return u;
 }
 
-const BROWSER = {
-  'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36',
-  'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-  'Accept-Language': 'en-IN,en;q=0.9'
-};
-
 async function fetchSheet(raw) {
   let u = checkUrl(raw);
-  u.hash = '';
-  const signal = AbortSignal.timeout(25000);
-  let retried = false;
-  for (let hop = 0; hop < 5; hop++) {
-    // FETCH_PROXY (optional): address of a small relay running in India (see worker/relay.js)
-    const target = process.env.FETCH_PROXY ? new URL(process.env.FETCH_PROXY + '?u=' + encodeURIComponent(u.href)) : u;
-    const r = await fetch(target, { redirect: 'manual', signal, headers: BROWSER });
+  const signal = AbortSignal.timeout(20000);
+  for (let hop = 0; hop < 4; hop++) {
+    const r = await fetch(u, { redirect: 'manual', signal, headers: { 'User-Agent': 'Mozilla/5.0' } });
     if (r.status >= 300 && r.status < 400) { u = checkUrl(new URL(r.headers.get('location'), u).href); continue; }
-    if (r.status === 404 && !retried && u.pathname.includes('//')) {
-      // some links contain a double slash; try the cleaned path once
-      retried = true;
-      u = new URL(u.href); u.pathname = u.pathname.replace(/\/{2,}/g, '/');
-      continue;
-    }
-    if (!r.ok) throw new Error(r.status === 404 || r.status === 403
-      ? 'The exam website did not return this response sheet. The link has probably expired or was copied incompletely. Please open the response sheet again, copy the full link, or save the page and use "Upload file".'
-      : `The response sheet could not be opened (status ${r.status}). Please try again, or use "Upload file".`);
+    if (!r.ok) throw new Error(`The response sheet could not be opened (status ${r.status}). The link may have expired.`);
     const chunks = []; let size = 0;
     for await (const c of r.body) {
       size += c.length;
@@ -80,9 +63,8 @@ const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/ja
   '/analysis.js': ['analysis.js', 'text/javascript'],
   '/card.js': ['card.js', 'text/javascript'],
   '/keyfile.js': ['keyfile.js', 'text/javascript'],
-  '/pdfsheet.js': ['pdfsheet.js', 'text/javascript'],
-  '/version.js': ['version.js', 'text/javascript'],
   '/cutoffs.js': ['cutoffs.js', 'text/javascript'],
+  '/stetpdf.js': ['stetpdf.js', 'text/javascript'],
   '/config.js': ['config.js', 'text/javascript'], '/wake.js': ['wake.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/demo.html': ['demo.html', 'text/html'],
   '/robots.txt': ['robots.txt', 'text/plain'],
   '/favicon.ico': ['favicon.ico', 'image/x-icon'], '/icon.svg': ['icon.svg', 'image/svg+xml'], '/icon-180.png': ['icon-180.png', 'image/png'], '/icon-192.png': ['icon-192.png', 'image/png'], '/sitemap.xml': ['sitemap.xml', 'application/xml'] };
@@ -93,6 +75,18 @@ http.createServer(async (req, res) => {
   if (route.startsWith('/api/') && SITES.includes(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); }
   // used by the page to see whether the server is awake
   if (route === '/api/health') return send(res, 200, 'application/json', JSON.stringify({ app: 'marksmeter' }));
+  if (req.method === 'POST' && route === '/api/pdf-result') {
+    try {
+      const forwarded = process.env.TRUST_PROXY && req.headers['x-forwarded-for'];
+      const ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
+      hits.set(ip, (hits.get(ip) || 0) + 1);
+      if (hits.get(ip) > 20) throw new Error('Too many requests.');
+      const body = JSON.parse(await readBody(req));
+      saveRecord(pdfSheet(body), body);
+      send(res, 200, 'application/json', '{"ok":true}');
+    } catch (e) { send(res, 400, 'application/json', JSON.stringify({ error: 'Not saved.' })); }
+    return;
+  }
   if (req.method === 'POST' && route === '/api/analyze') {
     try {
       // behind a hosting proxy, set TRUST_PROXY=1 so each visitor gets a separate limit
@@ -100,11 +94,13 @@ http.createServer(async (req, res) => {
       const ip = forwarded ? forwarded.split(',')[0].trim() : req.socket.remoteAddress;
       hits.set(ip, (hits.get(ip) || 0) + 1);
       if (hits.get(ip) > 20) throw new Error('Too many requests. Please try again in a minute.');
-      const { url, html } = JSON.parse(await readBody(req));
+      const body = JSON.parse(await readBody(req));
+      const { url, html } = body;
       const sheet = html ? { html } : await fetchSheet(String(url || '').trim());
       const data = parseDigialm(sheet.html, sheet.url);
       if (!data.questions.length) throw new Error('No questions were found. Only TCS iON / Digialm response sheets are supported right now.');
       send(res, 200, 'application/json', JSON.stringify(data));
+      if (!html) saveRecord(data, body); // runs in background, never delays the result
     } catch (e) {
       const msg = e.name === 'TimeoutError' || e.message === 'fetch failed'
         ? 'Could not connect to the website. Please save the page and use "Upload file".' : e.message;

@@ -90,6 +90,10 @@ near(tally(evaluate(questions, exam('upco'))).max, questions.length * 1.25);
 // PSU group and part-wise limits
 assert.strictEqual(EXAMS.filter(e => e.group === 'PSU').length, 12);
 assert.strictEqual(new Set(EXAMS.map(e => e.id)).size, EXAMS.length);
+{
+  const q = section => ({ section, status: 'Answered', chosen: '1', correct: ['1'], type: 'MCQ' });
+  assert.deepStrictEqual(evaluate(['Computer Science', 'Part I', 'Part II'].map(q), exam('isrosc')).map(x => x.marks), [1, 1, 2]);
+}
 EXAMS.filter(e => e.id.startsWith('csir')).forEach(e => {
   const paper = ['A', 'B', 'C'].flatMap(p => Array.from({ length: 60 }, (_, i) => ({ section: `Part ${p}`, status: 'Not Answered', chosen: null, correct: [], type: 'MCQ' })));
   near(tally(evaluate(paper, e)).max, 200, e.id);
@@ -126,42 +130,4 @@ EXAMS.filter(e => e.id.startsWith('csir')).forEach(e => {
   assert.strictEqual(compareCutoff(30, 100, 't0', '', '', ''), null);
 }
 
-// response sheet saved as PDF (rows as pdfRows returns them)
-{
-  const { parseSheetRows } = require('../public/pdfsheet');
-  const rows = ['Exam Name STET Exam 2025', 'Paper Paper II', 'Participant Name TEST STUDENT', 'Section : Part I Computer Science(226)',
-    'Q.1 What is two plus two', 'and more text?', 'Ans A. Three', 'B. Four', 'continued', 'C. Five', 'D.', 'Question Type : MCQ', 'Question ID : 9001',
-    'Option 1 ID : 91', 'Option 2 ID : 92', 'Option 3 ID : 93', 'Option 4 ID : 94', 'Status : Answered', 'Chosen Option : B',
-    'Q.2 Pick one', 'Ans A. x', 'B. y', 'C. z', 'D. w', 'Question Type : MCQ', 'Question ID : 9002',
-    'Option 1 ID : 95', 'Option 2 ID : 96', 'Option 3 ID : 97', 'Option 4 ID : 98', 'Status : Not Answered', 'Chosen Option : --',
-    'Section : Part II', 'Q.3 Hindi \u0000 text', 'Ans A. p', 'B. q', 'C. r', 'D. s', 'Question Type : MCQ', 'Question ID : 9003',
-    'Option 1 ID : 99', 'Option 2 ID : 100', 'Option 3 ID : 101', 'Option 4 ID : 102', 'Status : Answered', 'Chosen Option : 3'];
-  const d = parseSheetRows(rows);
-  assert.deepStrictEqual(d.info, [['Exam Name', 'STET Exam 2025'], ['Paper', 'Paper II'], ['Participant Name', 'TEST STUDENT']]);
-  assert.deepStrictEqual(d.questions.map(q => [q.no, q.id, q.section, q.chosen]), [[1, '9001', 'Part I Computer Science', 'B'], [2, '9002', 'Part I Computer Science', null], [3, '9003', 'Part II', 'C']]);
-  assert.strictEqual(d.questions[0].body.text, 'What is two plus two and more text?');
-  assert.deepStrictEqual(d.questions[0].options.map(o => o.label + o.text), ['AThree', 'BFour continued', 'CFive', 'D']);
-  assert.deepStrictEqual(d.questions[0].optionIds, { A: '91', B: '92', C: '93', D: '94' });
-  assert.strictEqual(d.questions[2].body.text, 'Hindi text');
-  // the sheet has no right answers; a key by question ID (letters) or by number (digits) completes it
-  const byId = applyKey(d.questions, '9001 B\n9002 A\n9003 C');
-  assert.deepStrictEqual(evaluate(byId.questions, exam('stet2')).map(x => x.result), ['right', 'skip', 'right']);
-  const byNo = applyKey(d.questions, '1 2\n2 1\n3 4');
-  assert.deepStrictEqual([byNo.matched, evaluate(byNo.questions, exam('stet2')).map(x => x.result)], [3, ['right', 'skip', 'wrong']]);
-  assert.deepStrictEqual(parseSheetRows(['nothing here']).questions, []);
-}
-
-
-{ // green option in a PDF sheet is the right answer
-  const { parseSheetRows } = require('../public/pdfsheet.js');
-  const g = parseSheetRows(['Q.1 Capital?', 'Ans A.\u0001 Delhi', 'B. Agra', 'Question Type : MCQ', 'Question ID : 1', 'Chosen Option : B']);
-  assert.deepStrictEqual(g.questions[0].correct, ['A']);
-  assert.strictEqual(g.questions[0].options[0].text, 'Delhi');
-}
 console.log('All tests passed ✅');
-{ // BSEB candidate response report
-  const { parseSheetRows } = require('../public/pdfsheet.js');
-  const r = parseSheetRows(['Candidate Name : A', 'Subject Name : Computer Science P 2', 'Question No . 1', 'Which one ?', 'STET 26 II CS 464', 'Option 1', 'x', 'Option 2', 'y', 'Selected Answer Option 2', 'Correct Answer Option 1']);
-  assert.strictEqual(r.questions[0].chosen, 'B'); assert.deepStrictEqual(r.questions[0].correct, ['A']);
-  assert.strictEqual(r.questions[0].id, 'STET26IICS464'); assert.strictEqual(r.questions[0].body.text, 'Which one ?');
-}
