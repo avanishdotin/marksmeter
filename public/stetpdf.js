@@ -128,7 +128,7 @@ function parseDigialmLines(lines) {
       continue;
     }
     if (/^Ans\b/.test(l.left)) answers = true;
-    const option = answers && l.left.match(/^(?:Ans\s*)?([1-8])\s*\./);
+    const option = answers && l.left.match(/^(?:Ans\s*)?([1-8A-H])\s*\./); // options are numbered 1-4 or lettered A-D
     if (option) q.marks.push({ label: option[1], page: l.page, x: l.x, y: l.top });
     let m;
     if ((m = l.right.match(/Question ID\s*:\s*(\d+)/))) { q.id = m[1]; answers = false; }
@@ -173,7 +173,7 @@ async function readDigialmPdf(file) {
       r.sort((a, b) => a.x - b.x);
       const join = list => list.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
       const left = r.filter(i => i.x < view.width * 0.55);
-      const first = left.find(i => /^\s*[1-8]/.test(i.str));
+      const first = left.find(i => /^\s*(?:[1-8]|[A-H]\s*\.)/.test(i.str));
       lines.push({ page: n, top: r[0].top, x: first ? first.x : 0, left: join(left), right: join(r.filter(i => i.x >= view.width * 0.55)) });
     });
   }

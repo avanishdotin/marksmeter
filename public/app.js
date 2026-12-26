@@ -302,8 +302,15 @@ async function analyzePdf(file) {
   say(''); $('result').hidden = true; data = null;
   try {
     if (!$('exam').value) throw new Error('Select your exam in step 2.');
-    const stet = /^stet/.test($('exam').value);
-    data = await (stet ? readStetPdf(file) : readDigialmPdf(file)); isDemo = false;
+    // the PDF type is found from the file itself, so the picked exam cannot send it to the wrong reader
+    const stetFirst = /^stet/.test($('exam').value);
+    const readers = stetFirst ? [readStetPdf, readDigialmPdf] : [readDigialmPdf, readStetPdf];
+    let firstError, stet = false;
+    for (const read of readers) {
+      try { data = await read(file); stet = read === readStetPdf; break; } catch (e) { firstError = firstError || e; }
+    }
+    if (!data) throw firstError;
+    isDemo = false;
     if (!stet && currentScheme().gate && data.noOptionIds) data.questions = paperOrder(data.questions);
     data.save = true;
     if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
