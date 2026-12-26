@@ -1,0 +1,8 @@
+{
+  "name": "scoremeter",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node server.js", "test": "node test/test.js" },
+  "dependencies": { "cheerio": "^1.0.0" },
+  "engines": { "node": ">=18.17" }
+}

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="google-site-verification" content="JdRDF04BGWhcgVtuoajsY63RJNkW7wTWHzsjj7Xh2gk">
+<meta name="description" content="Check your exam score from your response sheet link. Free marks calculator with section-wise analysis for SSC, Railway and more.">
+<link rel="canonical" href="https://scoremeter.onrender.com/">
+<meta property="og:site_name" content="ScoreMeter">
+<meta name="application-name" content="ScoreMeter">
+<meta name="theme-color" content="#5b3df5">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icon.svg" type="image/svg+xml" sizes="any">
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"ScoreMeter","alternateName":"Score Meter","url":"https://scoremeter.onrender.com/"}</script>
+<title>ScoreMeter - Response Sheet Score Calculator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span> ScoreMeter</div>
+  <h1>Your score, <em>decoded.</em></h1>
+  <p>Add your response sheet, pick your exam and see exactly where every mark went.</p>
+  <ul class="pills"><li><b id="examCount">30+</b> exams</li><li>Section analysis</li><li>PDF report</li></ul>
+</header>
+<main>
+  <form id="form" class="card" novalidate>
+    <div class="step s1">
+    <h2><i>1</i> Add your response sheet</h2>
+    <div class="tabs">
+      <button type="button" id="tabUrl" class="on">🔗 Paste link</button>
+      <button type="button" id="tabFile">📄 Upload file</button>
+    </div>
+    <div id="urlBox" class="inline">
+      <input id="url" type="url" placeholder="Paste link here" aria-label="Response sheet link">
+      <button type="button" id="paste" class="soft">Paste</button>
+    </div>
+    <label id="drop" hidden>
+      <input id="file" type="file" accept=".html,.htm,.pdf,application/pdf">
+      <span id="fileName">Tap to choose, or drop your saved .html or .pdf file here</span>
+    </label>
+
+    </div>
+    <div class="step s2">
+    <h2><i>2</i> Select your exam</h2>
+    <input id="search" type="search" placeholder="🔍 Search exam, e.g. CGL" aria-label="Search exams" autocomplete="off">
+    <div id="cats" role="group" aria-label="Exam category"></div>
+    <div id="examList" hidden></div>
+    <select id="exam" aria-label="Exam" hidden></select>
+    <p id="scheme" class="hint"></p>
+    <div id="custom" class="row" hidden>
+      <label>Marks per correct answer<input id="plus" inputmode="decimal" value="1"></label>
+      <label>Deduction per wrong answer<input id="minus" inputmode="decimal" value="0.25"></label>
+    </div>
+    <div id="keyBox" hidden>
+      <b class="keytitle">Upload the official answer key</b>
+      <label id="keyDrop">
+        <input id="keyFile" type="file" accept=".pdf,.csv,.txt,.html,.htm">
+        <span id="keyName">📎 Tap to choose, or drop the answer key file here</span>
+        <small>PDF, CSV or text file</small>
+      </label>
+      <p id="keyMsg" class="hint" role="status"></p>
+      <button type="button" id="keyClear" class="link" hidden>Remove this answer key</button>
+    </div>
+    </div>
+    <div class="run">
+    <button id="go">Calculate my score</button>
+    <button type="button" id="demo" class="link">No response sheet yet? Try a demo</button>
+    <p id="msg" role="alert"></p>
+    <ul class="perks"><li><b>🏅 Scorecard</b> Save it as an image</li><li><b>📊 Analysis</b> Section-wise, with every answer</li><li><b>📄 PDF report</b> Keep the full report</li></ul>
+    </div>
+  </form>
+
+  <section id="result" hidden>
+    <div class="card savebox cardbox">
+      <h2>Your scorecard</h2>
+      <small>Your name and exam name are printed on the card. We fill them from your sheet when possible, and you can correct them. Roll number is never printed.</small>
+      <label>Your name<input id="cardName" maxlength="40" placeholder="Type your name" autocomplete="name"></label>
+      <label>Exam name<input id="cardExam" maxlength="60" placeholder="Type your exam name"></label>
+      <canvas id="shot" role="img" aria-label="Preview of your scorecard"></canvas>
+      <div class="cardActions">
+        <button type="button" id="saveImage">🏅 Save scorecard (PNG)</button>
+        <button type="button" id="shareImage">📤 Share scorecard</button>
+      </div>
+      <p id="imageMsg" role="status"></p>
+    </div>
+    <div id="report">
+    <p id="demoTag" class="card note" hidden>This is demo data, not a real candidate.</p>
+    <div class="card score">
+      <h2 id="examName"></h2>
+      <p id="scheme2"></p>
+      <div class="hero">
+        <div id="ring"><div><strong id="score"></strong><span id="max"></span></div></div>
+        <p id="verdict"></p>
+      </div>
+    </div>
+    <div id="stats"></div>
+    <nav id="views" data-nosave aria-label="Report views">
+      <button type="button" data-view="overview">📊 Overview</button>
+      <button type="button" data-view="sections">🧩 Sections</button>
+      <button type="button" data-view="questions">📝 Questions</button>
+    </nav>
+    <p id="warn" class="card note" hidden></p>
+    <div data-tab="overview" class="card" id="cutCard"><h2>Cutoff comparison</h2>
+      <div id="cutControls" data-nosave>
+        <label id="cutListBox"><span id="cutListLabel">List</span><select id="cutList"></select></label>
+        <label id="cutCatBox">Category<select id="cutCat"></select></label>
+        <label>Your own cutoff (optional)<input id="cutOwn" type="number" step="any" min="0" inputmode="decimal" placeholder="Type marks"></label>
+      </div>
+      <div id="cutResult" aria-live="polite"></div>
+      <p id="cutNote" class="hint"></p>
+      <p id="cutSource" class="hint"></p>
+    </div>
+    <div data-tab="overview" class="card"><h2>Question map</h2><small>Every question at a glance. Tap a number to see it.</small><div id="qmap" data-nosave></div></div>
+    <div data-tab="overview" class="card"><h2>Answer split</h2><div id="donutBox"><div id="donut" role="img"><span id="donutText"></span></div><div id="donutLegend" class="legend"></div></div></div>
+    <div data-tab="sections" class="card"><h2>Section scoreboard</h2><small>Share of marks scored in each section.</small><div id="chart"></div></div>
+    <div data-tab="overview" class="card"><h2>Where your marks went</h2><div id="breakdown"></div></div>
+    <div data-tab="overview" class="card"><h2>Insights and next steps</h2><ul id="insights"></ul></div>
+    <div data-tab="overview" class="card"><h2>What if?</h2><table id="whatif"></table></div>
+    <div data-tab="sections" class="card"><h2>Section-wise performance</h2><div id="sections"></div></div>
+    <div data-tab="sections" class="card"><h2>Section comparison</h2><div class="scroll"><table id="compare"></table></div></div>
+    <div data-tab="sections" class="card"><h2>Performance by question order</h2><small>Questions in the order they appear in your sheet.</small><div class="scroll"><table id="blocks"></table></div></div>
+    <div data-tab="questions" class="card" id="reviewCard"><h2>Marked for review</h2><table id="reviewed"></table></div>
+    <div data-tab="sections" class="card" id="optionCard"><h2>Option pattern</h2><small>How often you picked each option, and how often it was correct.</small><div class="scroll"><table id="options"></table></div></div>
+    <div data-tab="questions" class="card"><h2>Revision list</h2><div id="revise"></div></div>
+    <div data-tab="questions" class="card"><h2>Question-wise report</h2><div id="filters" data-nosave></div><div id="grid"></div></div>
+    <div class="card" data-tab="questions"><h2>All questions with answers</h2><small>Use the filter buttons above to see only wrong or skipped questions.</small><div id="answers"></div></div>
+    <details data-tab="questions" class="card" id="infoBox"><summary>Candidate details</summary><table id="info"></table></details>
+    <small>This is an estimated raw score. Official marks may differ after the final answer key and normalisation. Always confirm the marking scheme in your exam notification.</small>
+    </div>
+    <div class="card savebox pdfbox">
+      <h2 id="saveTitle">Download your full report</h2>
+      <label class="check"><input id="withInfo" type="checkbox" checked> Include candidate details in the saved report</label>
+      <button type="button" id="save">📄 Download PDF report</button>
+      <small id="saveHint">In the window that opens, choose “Save as PDF” and press Save.</small>
+      <p id="saveMsg" role="status"></p>
+    </div>
+    <div class="actions">
+      <button type="button" id="copy">📋 Copy summary</button>
+      <button type="button" id="again" class="soft">↺ Check another</button>
+    </div>
+  </section>
+  <footer><small>© 2026 ScoreMeter · Developed by <b>Avanish Maurya</b></small></footer>
+</main>
+<script src="exams.js"></script>
+<script src="score.js"></script>
+<script src="cutoffs.js"></script>
+<script src="keyfile.js"></script>
+<script src="pdfsheet.js"></script>
+<script src="analysis.js"></script>
+<script src="card.js"></script>
+<script src="config.js"></script>
+<script src="wake.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

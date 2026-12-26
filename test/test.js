@@ -151,4 +151,11 @@ EXAMS.filter(e => e.id.startsWith('csir')).forEach(e => {
   assert.deepStrictEqual(parseSheetRows(['nothing here']).questions, []);
 }
 
+
+{ // green option in a PDF sheet is the right answer
+  const { parseSheetRows } = require('../public/pdfsheet.js');
+  const g = parseSheetRows(['Q.1 Capital?', 'Ans A.\u0001 Delhi', 'B. Agra', 'Question Type : MCQ', 'Question ID : 1', 'Chosen Option : B']);
+  assert.deepStrictEqual(g.questions[0].correct, ['A']);
+  assert.strictEqual(g.questions[0].options[0].text, 'Delhi');
+}
 console.log('All tests passed ✅');

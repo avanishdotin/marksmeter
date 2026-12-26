@@ -1,0 +1,81 @@
+/* Reads a TCS iON response sheet that was saved as a PDF (for example the Bihar STET sheet).
+   It returns the same shape as the HTML parser, so the rest of the app works unchanged.
+   A PDF response sheet shows the option you chose but not the right answer, so the answer key is needed. */
+const SHEET_MAX = 20 * 1024 * 1024;
+const SHEET_INFO = /^(Exam Name|Roll No|Participant Name|Candidate Name|Test Center Name|Test Date|Test Time)\s+(\S.*)$/i;
+const tidy = s => String(s).replace(/\u0000/g, '').replace(/\s+/g, ' ').trim();
+
+function sheetQuestion(b, section) {
+  const at = re => b.lines.findIndex(l => re.test(l));
+  const metaAt = at(/^(Question Type|Question ID)\s*:/i);
+  const end = metaAt < 0 ? b.lines.length : metaAt;
+  let ansAt = at(/^Ans\b/);
+  if (ansAt < 0 || ansAt > end) ansAt = end;
+  const text = b.lines.slice(0, ansAt).join(' ');
+  const options = [];
+  let want = 65;
+  b.lines.slice(ansAt, end).forEach((line, i) => {
+    const t = i === 0 ? line.replace(/^Ans\s*/, '') : line;
+    const m = t.match(/^([A-H])\.\s*(.*)$/);
+    if (m && m[1].charCodeAt(0) === want) { options.push({ label: m[1], text: m[2], images: [], missing: 0 }); want++; }
+    else if (options.length) options.at(-1).text += ' ' + t;
+  });
+  options.forEach(o => { o.text = tidy(o.text); });
+  const meta = {}, optionIds = {};
+  b.lines.slice(end).forEach(line => {
+    const m = line.match(/^(Question ID|Question Type|Status|Chosen Option|Given Answer|Possible Answer|Option\s*([1-8])\s*ID)\s*:\s*(.*)$/i);
+    if (!m) return;
+    if (m[2]) optionIds[String.fromCharCode(64 + Number(m[2]))] = m[3].trim();
+    else meta[m[1].toLowerCase()] = m[3].trim();
+  });
+  const type = (meta['question type'] || '').toUpperCase();
+  const numeric = 'given answer' in meta || /^(NAT|SA|TITA|NUMERIC)/.test(type);
+  let chosen = numeric ? meta['given answer'] : meta['chosen option'];
+  if (!chosen || /^-+$/.test(chosen.replace(/\s/g, ''))) chosen = null;
+  // some sheets number the options 1 to 4 here but letter them A to D above
+  else if (!numeric && /^[1-8]$/.test(chosen) && options.length && /^[A-H]$/.test(options[0].label)) chosen = String.fromCharCode(64 + Number(chosen));
+  return {
+    body: { text: tidy(text), images: [], missing: 0 }, options,
+    no: b.no, id: meta['question id'] || '', section, numeric, status: meta.status || '',
+    chosen, correct: meta['possible answer'] ? [meta['possible answer']] : [], type, optionIds
+  };
+}
+
+function parseSheetRows(lines) {
+  const rows = lines.map(tidy).filter(l => l && l !== '"');
+  const info = [], banners = [], blocks = [];
+  let cur = null, m;
+  rows.forEach(row => {
+    if ((m = row.match(/^Section\s*:\s*(.+)$/i))) return banners.push({ at: blocks.length, name: m[1].replace(/\s*\(\d+\)\s*$/, '') });
+    if ((m = row.match(/^Q\.\s*(\d+)\b\s*(.*)$/))) { cur = { no: Number(m[1]), lines: m[2] ? [m[2]] : [] }; return blocks.push(cur); }
+    if (!cur || !blocks.length) {
+      if ((m = row.match(SHEET_INFO))) info.push([m[1], m[2]]);
+      else if ((m = row.match(/^Paper\s+(Paper\s+.+)$/i))) info.push(['Paper', m[1]]);
+      return;
+    }
+    if ((m = row.match(SHEET_INFO)) && !/^Ans\b/.test(row) && info.length < 12 && !info.some(([k]) => k === m[1])) return info.push([m[1], m[2]]);
+    if ((m = row.match(/^Paper\s+(Paper\s+.+)$/i)) && !info.some(([k]) => k === 'Paper')) return info.push(['Paper', m[1]]);
+    cur.lines.push(row);
+  });
+  const questions = blocks.map((b, i) => {
+    const banner = banners.filter(x => x.at <= i).at(-1) || banners[0];
+    return sheetQuestion(b, banner ? banner.name : 'General');
+  });
+  return { info, questions, pdf: true };
+}
+
+// Returns the rows of text in a PDF. The file is read on the visitor's device (pdfLib and pdfRows come from keyfile.js).
+async function readSheetPdf(file) {
+  if (file.size > SHEET_MAX) throw new Error('This PDF is too large (limit 20 MB).');
+  const lib = await pdfLib();
+  let pdf;
+  try { pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise; }
+  catch (e) { throw new Error(e.name === 'PasswordException' ? 'This PDF is password protected.' : 'This PDF could not be opened.'); }
+  const lines = [];
+  for (let n = 1; n <= Math.min(pdf.numPages, 200); n++) lines.push(...pdfRows((await (await pdf.getPage(n)).getTextContent()).items));
+  if (!lines.length) throw new Error('This PDF is a scanned image with no text, so it cannot be read.');
+  const data = parseSheetRows(lines);
+  if (!data.questions.length) throw new Error('No questions were found in this PDF. Upload the response sheet PDF from the exam portal (it shows "Chosen Option" under each question).');
+  return data;
+}
+if (typeof module !== 'undefined') module.exports = { parseSheetRows };

@@ -3,6 +3,8 @@
    A PDF response sheet shows the option you chose but not the right answer, so the answer key is needed. */
 const SHEET_MAX = 20 * 1024 * 1024;
 const SHEET_INFO = /^(Exam Name|Roll No|Participant Name|Candidate Name|Test Center Name|Test Date|Test Time)\s+(\S.*)$/i;
+// The PDF shows the right option in green (green tick). Text extraction cannot see colour, so readSheetPdf puts this mark after the letter.
+const GREEN = '\u0001';
 const tidy = s => String(s).replace(/\u0000/g, '').replace(/\s+/g, ' ').trim();
 
 function sheetQuestion(b, section) {
@@ -12,12 +14,16 @@ function sheetQuestion(b, section) {
   let ansAt = at(/^Ans\b/);
   if (ansAt < 0 || ansAt > end) ansAt = end;
   const text = b.lines.slice(0, ansAt).join(' ');
-  const options = [];
+  const options = [], green = [];
   let want = 65;
   b.lines.slice(ansAt, end).forEach((line, i) => {
     const t = i === 0 ? line.replace(/^Ans\s*/, '') : line;
     const m = t.match(/^([A-H])\.\s*(.*)$/);
-    if (m && m[1].charCodeAt(0) === want) { options.push({ label: m[1], text: m[2], images: [], missing: 0 }); want++; }
+    if (m && m[1].charCodeAt(0) === want) {
+      const right = m[2].startsWith(GREEN);
+      if (right) green.push(m[1]);
+      options.push({ label: m[1], text: right ? m[2].slice(1) : m[2], images: [], missing: 0 }); want++;
+    }
     else if (options.length) options.at(-1).text += ' ' + t;
   });
   options.forEach(o => { o.text = tidy(o.text); });
@@ -37,7 +43,7 @@ function sheetQuestion(b, section) {
   return {
     body: { text: tidy(text), images: [], missing: 0 }, options,
     no: b.no, id: meta['question id'] || '', section, numeric, status: meta.status || '',
-    chosen, correct: meta['possible answer'] ? [meta['possible answer']] : [], type, optionIds
+    chosen, correct: meta['possible answer'] ? [meta['possible answer']] : green, type, optionIds
   };
 }
 
@@ -64,6 +70,33 @@ function parseSheetRows(lines) {
   return { info, questions, pdf: true };
 }
 
+const isGreen = c => !!c && c[1] > 140 && c[1] > c[0] + 50 && c[1] > c[2] + 50;
+const optStart = str => /^[A-H]\.(\s|$)/.test(str);
+// Finds the colour of each option line from the drawing commands and marks the green ones in the text items.
+function markGreen(items, ops, OPS) {
+  const colours = [];
+  let fill = null, inOpts = false;
+  ops.fnArray.forEach((fn, i) => {
+    if (fn === OPS.setFillRGBColor) fill = Array.from(ops.argsArray[i]);
+    else if (fn === OPS.showText) {
+      const str = (ops.argsArray[i][0] || []).map(g => (g && g.unicode) || '').join('');
+      if (/^Ans\s*$/.test(str)) inOpts = true;
+      else if (/^Question Type/.test(str)) inOpts = false;
+      else if (inOpts && optStart(str)) colours.push(isGreen(fill));
+    }
+  });
+  const mine = [];
+  inOpts = false;
+  items.forEach(it => {
+    const str = it.str || '';
+    if (/^Ans\s*$/.test(str)) inOpts = true;
+    else if (/^Question Type/.test(str)) inOpts = false;
+    else if (inOpts && optStart(str)) mine.push(it);
+  });
+  if (mine.length !== colours.length) return;
+  mine.forEach((it, k) => { if (colours[k]) it.str = it.str.replace(/^([A-H])\.\s?/, '$1.' + GREEN); });
+}
+
 // Returns the rows of text in a PDF. The file is read on the visitor's device (pdfLib and pdfRows come from keyfile.js).
 async function readSheetPdf(file) {
   if (file.size > SHEET_MAX) throw new Error('This PDF is too large (limit 20 MB).');
@@ -72,10 +105,15 @@ async function readSheetPdf(file) {
   try { pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise; }
   catch (e) { throw new Error(e.name === 'PasswordException' ? 'This PDF is password protected.' : 'This PDF could not be opened.'); }
   const lines = [];
-  for (let n = 1; n <= Math.min(pdf.numPages, 200); n++) lines.push(...pdfRows((await (await pdf.getPage(n)).getTextContent()).items));
+  for (let n = 1; n <= Math.min(pdf.numPages, 200); n++) {
+    const page = await pdf.getPage(n);
+    const items = (await page.getTextContent()).items;
+    try { markGreen(items, await page.getOperatorList(), lib.OPS); } catch (e) { /* colours are optional: without them the answer key file is used */ }
+    lines.push(...pdfRows(items));
+  }
   if (!lines.length) throw new Error('This PDF is a scanned image with no text, so it cannot be read.');
   const data = parseSheetRows(lines);
   if (!data.questions.length) throw new Error('No questions were found in this PDF. Upload the response sheet PDF from the exam portal (it shows "Chosen Option" under each question).');
   return data;
 }
-if (typeof module !== 'undefined') module.exports = { parseSheetRows };
+if (typeof module !== 'undefined') module.exports = { parseSheetRows, markGreen };
