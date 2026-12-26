@@ -81,6 +81,7 @@ const FILES = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/ja
   '/card.js': ['card.js', 'text/javascript'],
   '/keyfile.js': ['keyfile.js', 'text/javascript'],
   '/pdfsheet.js': ['pdfsheet.js', 'text/javascript'],
+  '/version.js': ['version.js', 'text/javascript'],
   '/cutoffs.js': ['cutoffs.js', 'text/javascript'],
   '/config.js': ['config.js', 'text/javascript'], '/wake.js': ['wake.js', 'text/javascript'], '/sw.js': ['sw.js', 'text/javascript'], '/demo.html': ['demo.html', 'text/html'],
   '/robots.txt': ['robots.txt', 'text/plain'],

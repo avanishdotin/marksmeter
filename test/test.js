@@ -159,3 +159,9 @@ EXAMS.filter(e => e.id.startsWith('csir')).forEach(e => {
   assert.strictEqual(g.questions[0].options[0].text, 'Delhi');
 }
 console.log('All tests passed ✅');
+{ // BSEB candidate response report
+  const { parseSheetRows } = require('../public/pdfsheet.js');
+  const r = parseSheetRows(['Candidate Name : A', 'Subject Name : Computer Science P 2', 'Question No . 1', 'Which one ?', 'STET 26 II CS 464', 'Option 1', 'x', 'Option 2', 'y', 'Selected Answer Option 2', 'Correct Answer Option 1']);
+  assert.strictEqual(r.questions[0].chosen, 'B'); assert.deepStrictEqual(r.questions[0].correct, ['A']);
+  assert.strictEqual(r.questions[0].id, 'STET26IICS464'); assert.strictEqual(r.questions[0].body.text, 'Which one ?');
+}

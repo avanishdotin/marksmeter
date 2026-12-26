@@ -254,16 +254,14 @@ footer small{font-size:.8rem;color:inherit}footer small b{font-weight:600;color:
 .sattempt{font-weight:700;margin:4px 0 10px;font-size:.95rem}.cutPast{font-size:.85rem;margin:8px 0 0;opacity:.85}
 
 /* Colourful page background */
-body{background:#eef0ff;position:relative;min-height:100vh}
+body{background:#0f766e;position:relative;min-height:100vh}
 body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
  background:
-  radial-gradient(520px 420px at 8% 12%,#c4b5fd88,transparent 70%),
-  radial-gradient(560px 460px at 95% 22%,#f9a8d466,transparent 70%),
-  radial-gradient(600px 500px at 80% 92%,#67e8f955,transparent 70%),
-  radial-gradient(520px 420px at 6% 85%,#fde68a66,transparent 70%),
-  radial-gradient(#7c6cf222 1.2px,transparent 1.4px) 0 0/22px 22px,
-  linear-gradient(180deg,#eef0ff,#f6f1ff 55%,#eefaff)}
-header{position:relative;overflow:hidden;background:linear-gradient(135deg,#4f35e6,#a53be0 55%,#e0399a)}
+  radial-gradient(#ffffff2e 1.3px,transparent 1.6px) 0 0/24px 24px,
+  linear-gradient(165deg,#115e59,#0f766e 55%,#14b8a6)}
+footer,footer small,footer b,footer a{color:#fff!important;text-shadow:0 1px 3px #0006}
+footer b{color:#fde68a!important}
+header{position:relative;overflow:hidden;background:linear-gradient(135deg,#115e59,#0f766e 60%,#14b8a6)}
 header::before,header::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
 header::before{width:260px;height:260px;left:-80px;top:-110px;background:#ffffff1c}
 header::after{width:200px;height:200px;right:-60px;bottom:-90px;background:#ffd23f33}

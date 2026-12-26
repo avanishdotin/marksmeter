@@ -47,7 +47,45 @@ function sheetQuestion(b, section) {
   };
 }
 
+// BSEB "Candidate Response Report": Question No., Option 1 to 4, Selected Answer, Correct Answer (shown as "Option 3").
+const HINDI = /[\u0900-\u097F]/;
+const optLetter = v => { const m = /Option\s*([1-8])/i.exec(v || ''); return m ? String.fromCharCode(64 + Number(m[1])) : null; };
+function parseReportRows(lines) {
+  const rows = lines.map(tidy).filter(Boolean);
+  const info = [], blocks = [];
+  let cur = null, opt = null, m;
+  rows.forEach(row => {
+    if ((m = row.match(/^Question No\s*\.?\s*(\d+)\b/i))) { cur = { no: Number(m[1]), id: '', text: [], options: [], sel: '', cor: '' }; opt = null; return blocks.push(cur); }
+    if (!cur) {
+      if ((m = row.match(/^(Candidate Name|Application No|Roll No|Exam Name|Subject Name|Exam Date and Time|Exam Centre Name & City)\s*:\s*(.*)$/i))) info.push([m[1], m[2]]);
+      return;
+    }
+    if ((m = row.match(/^Selected Answer\s*:?\s*(.*)$/i))) { cur.sel = m[1]; opt = null; return; }
+    if ((m = row.match(/^Correct Answer\s*:?\s*(.*)$/i))) { cur.cor = m[1]; opt = null; return; }
+    if ((m = row.match(/^Option\s*([1-8])$/i))) { opt = { label: String.fromCharCode(64 + Number(m[1])), text: '', images: [], missing: 0 }; cur.options.push(opt); return; }
+    if (HINDI.test(row)) return;
+    if (opt) opt.text += ' ' + row;
+    else if (!cur.id && /^[A-Z]{2,}\b.*\d$/.test(row) && !cur.text.length) cur.id = row.replace(/\s+/g, '');
+    else cur.text.push(row);
+  });
+  const subject = (info.find(([k]) => /^Subject/i.test(k)) || [])[1] || 'General';
+  const questions = blocks.map(b => {
+    b.options.forEach(o => { o.text = tidy(o.text); });
+    const chosen = optLetter(b.sel), right = optLetter(b.cor);
+    let text = tidy(b.text.join(' '));
+    const idm = text.match(/\s*\b([A-Z]{3,}\s*\d{2}\s*[IVX]+\s*[A-Z]+\s*\d+)$/);
+    if (idm) { text = text.slice(0, idm.index); b.id = idm[1].replace(/\s+/g, ''); }
+    return {
+      body: { text, images: [], missing: 0 }, options: b.options,
+      no: b.no, id: b.id, section: subject.replace(/\s+P\s*\d.*$/i, '') || 'General', numeric: false, status: chosen ? 'Answered' : 'Not Answered',
+      chosen, correct: right ? [right] : [], type: 'MCQ', optionIds: {}
+    };
+  });
+  return { info, questions, pdf: true };
+}
+
 function parseSheetRows(lines) {
+  if (lines.some(l => /^Selected Answer\b/i.test(tidy(l))) && lines.some(l => /^Question No\s*\.?\s*\d+/i.test(tidy(l)))) return parseReportRows(lines);
   const rows = lines.map(tidy).filter(l => l && l !== '"');
   const info = [], banners = [], blocks = [];
   let cur = null, m;
@@ -107,7 +145,8 @@ async function readSheetPdf(file) {
   const lines = [];
   for (let n = 1; n <= Math.min(pdf.numPages, 200); n++) {
     const page = await pdf.getPage(n);
-    const items = (await page.getTextContent()).items;
+    // slanted watermark text (such as the application number) is dropped
+    const items = (await page.getTextContent()).items.filter(i => Math.abs(i.transform[1]) < 0.01 && Math.abs(i.transform[2]) < 0.01);
     try { markGreen(items, await page.getOperatorList(), lib.OPS); } catch (e) { /* colours are optional: without them the answer key file is used */ }
     lines.push(...pdfRows(items));
   }
