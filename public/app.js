@@ -18,7 +18,7 @@ const TEACHER = '<svg viewBox="0 0 64 48" aria-hidden="true">'
   + '</svg>';
 
 // Exam picker: category buttons open that category's exams
-const GROUPS = [['SSC', '🏛️'], ['Railway', '🚆'], ['Police and Intelligence', '🛡️'], ['Teaching', TEACHER], ['PSU', '🏭'], ['ISRO and DRDO', '🚀'], ['NET (UGC / CSIR)', '🎓'], ['GATE', '⚙️'], ['Entrance', '📚'], ['Other', '🧮']];
+const GROUPS = [['SSC', '🏛️'], ['Railway', '🚆'], ['Police and Intelligence', '🛡️'], ['Teaching', TEACHER], ['PSU', '🏭'], ['NET (UGC / CSIR)', '🎓'], ['GATE', '⚙️'], ['Entrance', '📚'], ['Other', '🧮']];
 const customExam = { id: 'custom', group: 'Other', name: 'Enter my own marks' };
 $('exam').append(new Option('Select your exam', ''), ...[...EXAMS, customExam].map(e => new Option(e.name, e.id)));
 let openGroup = '';
@@ -87,9 +87,6 @@ function render() {
   }
   const key = keyLines && parseKey(keyLines, data.questions);
   const keyed = key?.count ? applyKey(data.questions, key.text) : { questions: data.questions, matched: key ? 0 : null };
-  // shuffled options: only typed numbers can be checked, unless the key is written in the sheet's own order
-  const shuffled = data.noOptionIds && !keyLines?.some(l => /SHEET-ORDER/i.test(l));
-  if (shuffled) keyed.questions = keyed.questions.map(q => (q.numeric || q.bonus ? q : { ...q, correct: [] }));
   if (key) keyStatus(keyed.matched ? `✅ Matched ${keyed.matched} of ${data.questions.length} questions.`
     : '⚠️ No answers in this file match your response sheet. Check that it is the key for your paper and session.');
   if (!keyed.questions.some(q => q.correct.length)) {
@@ -119,9 +116,10 @@ function render() {
   if (key?.clash) warnings.push(`The answer key file lists two different answers for ${key.clash} question(s), perhaps because it covers more than one paper or session. Please verify them.`);
   const maxAll = tally(qs).max;
   if (s.gate && maxAll !== 100) warnings.push(`This sheet adds up to ${maxAll} marks instead of 100, so the GATE question order may differ. Verify the marks.`);
+  if (data.pdf) warnings.push('This sheet was read from a PDF, so diagrams are missing and some Hindi words may look broken. Your marks are not affected.');
   const unchecked = qs.filter(q => q.result === 'check').length;
   if (s.questions && s.questions !== qs.length) warnings.push(`${s.name} is expected to have ${s.questions} questions, but this sheet has ${qs.length}. Please check that the correct exam is selected.`);
-  if (unchecked) warnings.push(`${unchecked} question(s) could not be checked automatically (unreadable, dropped or unusual format). They are not included in the score.`);
+  if (unchecked) warnings.push(`${unchecked} attempted question(s) could not be checked automatically (dropped or unusual format). They are not included in the score.`);
   $('warn').hidden = !warnings.length;
   $('warn').textContent = '⚠️ ' + warnings.join(' ');
 
@@ -130,8 +128,13 @@ function render() {
   const labels = { all: 'All', right: 'Correct', wrong: 'Wrong', skip: 'Skipped', check: 'To check' };
   const show = f => {
     [...$('filters').children].forEach(b => b.classList.toggle('on', b.dataset.f === f));
-    $('answers').replaceChildren(...qs.filter(q => f === 'all' || q.result === f).map(q => { const c = questionCard(q); c.dataset.i = qs.indexOf(q); return c; }));
-    $('qmap2').dataset.f = f;
+    $('answers').replaceChildren(...qs.filter(q => f === 'all' || q.result === f).map(questionCard));
+    $('grid').replaceChildren(...qs.filter(q => f === 'all' || q.result === f).map(q => {
+      const c = el('div', 'q ' + q.result);
+      c.append(el('b', '', `Q${q.no} (${q.marks > 0 ? '+' : ''}${fmt(q.marks)})`), el('span', '', `Yours: ${q.chosen ?? '—'}`), el('span', '', `Correct: ${q.correct.join(', ') || '?'}`));
+      c.title = `${q.section} | Question ID ${q.id}`;
+      return c;
+    }));
   };
   $('filters').replaceChildren(...Object.entries(labels).map(([f, label]) => {
     const n = f === 'all' ? qs.length : qs.filter(q => q.result === f).length;
@@ -159,8 +162,6 @@ function render() {
   say2('');
   $('demoTag').hidden = !isDemo;
   if (data !== shownData) { shownData = data; showView('overview'); }
-  if (data.save && data !== savedData) { savedData = data; saveResult(keyed.questions); }
-  if (shuffled) say('This sheet shuffles the options, so MCQ and MSQ answers are marked "To check". Only numerical answers are scored.');
   $('result').hidden = false;
   return true;
 }
@@ -242,7 +243,7 @@ $('paste').onclick = async () => {
   try { $('url').value = (await navigator.clipboard.readText()).trim(); }
   catch { $('url').focus(); say('Could not read the clipboard. Long-press the box and choose Paste.'); }
 };
-const showFile = () => { $('fileName').textContent = $('file').files[0]?.name || 'Tap to choose, or drop your response sheet (.html or PDF) here'; };
+const showFile = () => { $('fileName').textContent = $('file').files[0]?.name || 'Tap to choose, or drop your saved .html or .pdf file here'; };
 $('file').onchange = showFile;
 ['dragover', 'drop'].forEach(n => $('drop').addEventListener(n, e => {
   e.preventDefault();
@@ -276,47 +277,44 @@ $('keyFile').onchange = () => useKeyFile($('keyFile').files[0]);
 $('keyClear').onclick = () => { clearKey(); if (data) render(); else describe(); };
 clearKey();
 
+// First try opening the link from the visitor's own phone (their network is allowed by the exam site).
+// If the browser is not allowed to read it, the server tries instead.
+async function urlBody(url) {
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'digialm.com' || u.hostname.endsWith('.digialm.com')) {
+      u.hash = '';
+      const r = await fetch(u.href, { signal: AbortSignal.timeout(15000) });
+      if (r.ok) { const html = await r.text(); if (/question|Chosen Option|Option/i.test(html)) return { html }; }
+    }
+  } catch (e) { /* blocked by the browser: use the server */ }
+  return { url };
+}
+
 async function analyze(getBody, demo) {
   $('go').disabled = $('demo').disabled = true; $('go').textContent = 'Calculating… please wait';
   say(''); $('result').hidden = true; data = null;
   try {
-    await serverReady();
-    const r = await fetch(apiUrl('/api/analyze'), { method: 'POST', body: JSON.stringify(await getBody()) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error);
-    data = j; isDemo = demo; data.save = !demo && mode === 'file';
+    const body = await getBody();
+    let j = body.parsed; // a PDF sheet is read on the visitor's device, so no server is needed
+    if (!j) {
+      await serverReady();
+      const r = await fetch(apiUrl('/api/analyze'), { method: 'POST', body: JSON.stringify(body) });
+      j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+    }
+    data = j; isDemo = demo;
     if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
   } catch (err) { say(err instanceof TypeError || err instanceof SyntaxError ? 'Could not reach the server. Please try again.' : err.message); }
-  finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
-}
-// uploaded files stay in the browser; only candidate details and answers are sent
-let savedData = null;
-function saveResult(questions) {
-  const exam = $('exam').value;
-  const body = JSON.stringify({ exam, plus: $('plus').value, minus: $('minus').value, info: [['Exam', currentScheme().name], ...data.info],
-    questions: questions.filter(q => !q.unread).map(({ section, chosen, correct, numeric, type, status, bonus }) => ({ section, chosen, correct, numeric, type, status, bonus })) });
-  serverReady().then(() => fetch(apiUrl('/api/pdf-result'), { method: 'POST', body })).catch(() => {});
-}
-async function analyzePdf(file) {
-  $('go').disabled = $('demo').disabled = true; $('go').textContent = 'Calculating… please wait';
-  say(''); $('result').hidden = true; data = null;
-  try {
-    if (!$('exam').value) throw new Error('Select your exam in step 2.');
-    const stet = /^stet/.test($('exam').value);
-    data = await (stet ? readStetPdf(file) : readDigialmPdf(file)); isDemo = false;
-    if (!stet && currentScheme().gate && data.noOptionIds) data.questions = paperOrder(data.questions);
-    data.save = true;
-    if (render()) $('result').scrollIntoView({ behavior: 'smooth' });
-  } catch (err) { say(err.message); }
   finally { $('go').disabled = $('demo').disabled = false; $('go').textContent = 'Calculate my score'; }
 }
 $('form').onsubmit = e => {
   e.preventDefault();
   const url = $('url').value.trim(), file = $('file').files[0];
-  if (mode === 'url' ? !url : !file) return say(mode === 'url' ? 'Please paste your response sheet link.' : 'Please choose your saved HTML file or PDF.');
+  if (mode === 'url' ? !url : !file) return say(mode === 'url' ? 'Please paste your response sheet link.' : 'Please choose your saved HTML or PDF file.');
   if (!currentScheme()) return say($('exam').value === 'custom' ? 'Please enter valid marks.' : 'Please select your exam in step 2.');
-  if (mode === 'file' && /\.pdf$/i.test(file.name)) return analyzePdf(file);
-  analyze(async () => mode === 'url' ? { url, exam: $('exam').value, plus: $('plus').value, minus: $('minus').value } : { html: await file.text() }, false);
+  const isPdf = mode === 'file' && (/\.pdf$/i.test(file.name) || file.type === 'application/pdf');
+  analyze(async () => mode === 'url' ? await urlBody(url) : isPdf ? { parsed: await readSheetPdf(file) } : { html: await file.text() }, false);
 };
 $('demo').onclick = () => {
   clearKey(); openGroup = 'SSC'; pick('cgl1');
@@ -363,12 +361,10 @@ if (window.claude?.use) {
 }
 $('save').onclick = window.claude?.use ? saveHtml : savePdf;
 function openQuestion(i) {
-  // keep the chosen filter if it includes this question, otherwise show all
-  const find = () => [...$('answers').children].find(c => c.dataset.i === String(i));
-  if (!find()) $('filters').firstChild.click();
+  $('filters').firstChild.click();
   showView('questions');
-  const q = find(), go = () => q.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  go(); setTimeout(go, 800); // images loading above can move the question, so align once more
+  const q = $('answers').children[i];
+  q.scrollIntoView({ behavior: 'smooth', block: 'center' });
   q.classList.add('flash'); setTimeout(() => q.classList.remove('flash'), 1800);
 }
 const say2 = text => { $('saveMsg').textContent = text; };

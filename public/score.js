@@ -10,7 +10,6 @@ function numberMatches(chosen, key) {
 }
 function judge(q, countReview) {
   if (q.bonus) return 'right'; // "marks to all" in the answer key
-  if (q.unread) return 'check';
   const review = /marked for review/i.test(q.status);
   if (q.chosen == null || /not answered|not attempted/i.test(q.status) || (review && !countReview)) return 'skip';
   if (!q.correct.length) return 'check';
@@ -44,7 +43,10 @@ function applyKey(questions, text) {
     const correct = split(value).map(v => byId[v] || v).map(v => {
       // letters and numbers are interchangeable when the sheet labels options 1 to 4
       const digits = /^\d+$/.test(q.chosen || '') || Object.keys(q.optionIds || {}).some(k => /\d/.test(k));
-      return digits && /^[A-H]$/.test(v) ? String(v.charCodeAt(0) - 64) : v;
+      if (digits && /^[A-H]$/.test(v)) return String(v.charCodeAt(0) - 64);
+      // a sheet that letters its options A to D can be matched with a key that numbers them 1 to 4
+      const letters = /^[A-H]$/.test(q.chosen || '') || Object.keys(q.optionIds || {}).some(k => /^[A-H]$/.test(k));
+      return letters && /^[1-8]$/.test(v) ? String.fromCharCode(64 + Number(v)) : v;
     });
     return { ...q, correct };
   });
