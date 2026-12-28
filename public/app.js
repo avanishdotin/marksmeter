@@ -310,6 +310,9 @@ async function analyzePdf(file) {
       try { data = await read(file); stet = read === readStetPdf; break; } catch (e) { firstError = firstError || e; }
     }
     if (!data) throw firstError;
+    // a PDF that only lists the right answers (no "Status" or chosen option) has none of the candidate's answers
+    if (!data.questions.some(q => q.chosen || q.status))
+      throw new Error('This PDF shows only the correct answers, not your answers, so your marks cannot be worked out. Upload your own response sheet here.');
     isDemo = false;
     if (!stet && currentScheme().gate && data.noOptionIds) data.questions = paperOrder(data.questions);
     data.save = true;

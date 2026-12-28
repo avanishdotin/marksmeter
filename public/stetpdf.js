@@ -79,14 +79,14 @@ async function addQuestionImages(pdf, pages, questions) {
 }
 
 async function readStetPdf(file) {
-  if (file.size > 20 * 1024 * 1024) throw new Error('The PDF is too large (limit 20 MB).');
+  if (file.size > 100 * 1024 * 1024) throw new Error('The PDF is too large (limit 100 MB).');
   const lib = await pdfLib();
   let pdf;
   try { pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise; }
   catch { throw new Error('This PDF could not be opened.'); }
   const rows = [], pages = [];
   let previous = 0;
-  for (let n = 1; n <= Math.min(pdf.numPages, 200); n++) {
+  for (let n = 1; n <= Math.min(pdf.numPages, 600); n++) {
     const items = (await (await pdf.getPage(n)).getTextContent()).items;
     const level = items.filter(i => Math.abs(i.transform[1]) < 0.01); // drops the slanted watermark
     rows.push(...pdfRows(level));
@@ -155,13 +155,13 @@ function optionColour(ctx, x, y, scale) {
 }
 
 async function readDigialmPdf(file) {
-  if (file.size > 20 * 1024 * 1024) throw new Error('The PDF is too large (limit 20 MB).');
+  if (file.size > 100 * 1024 * 1024) throw new Error('The PDF is too large (limit 100 MB).');
   const lib = await pdfLib();
   let pdf;
   try { pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise; }
   catch { throw new Error('This PDF could not be opened.'); }
   const lines = [], heights = [];
-  for (let n = 0; n < Math.min(pdf.numPages, 200); n++) {
+  for (let n = 0; n < Math.min(pdf.numPages, 600); n++) {
     const page = await pdf.getPage(n + 1), view = page.getViewport({ scale: 1 });
     heights.push(view.height);
     const items = (await page.getTextContent()).items.filter(i => i.str && Math.abs(i.transform[1]) < 0.01) // no watermark
