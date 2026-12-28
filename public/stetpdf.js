@@ -44,15 +44,20 @@ function parseStetRows(rows) {
 // pages: [{ height, marks: [{ no, top }] }] with top measured from the top of the page
 function questionSlices(pages) {
   const slices = [];
-  let current = null;
+  let current = null, ended = false;
   pages.forEach((p, page) => {
     let from = 0;
-    const cut = to => { if (current !== null && to - from > 20) slices.push({ no: current, page, from, to }); };
+    const cut = to => {
+      const end = current !== null && p.ends ? p.ends[current] : undefined; // the repeated "Options 1. 1 2. 2" row is left out
+      if (end !== undefined && !ended) { to = Math.min(to, end); ended = true; }
+      if (current !== null && to - from > 20) slices.push({ no: current, page, from, to });
+    };
     p.marks.forEach(m => {
       const top = Math.max(0, m.top - 14);
-      cut(top); current = m.no; from = top;
+      if (!ended) cut(top);
+      current = m.no; from = top; ended = false;
     });
-    cut(p.height);
+    if (!ended) cut(p.height);
   });
   return slices;
 }
@@ -113,20 +118,22 @@ async function readStetPdf(file) {
    The right answer is shown only by colour (green tick), so the option lines are checked on the drawn page. */
 function parseDigialmLines(lines) {
   const info = [], questions = [];
-  let q = null, section = 'General', answers = false;
+  let q = null, section = 'General', answers = false, pending = null;
   for (const l of lines) {
     const heading = l.left.match(/^Section\s*:\s*(.+)$/);
     if (heading) { section = heading[1].trim(); answers = false; continue; }
+    if (/^Comprehension\s*:/.test(l.left)) pending = { page: l.page, top: l.top };
     if (/^Q\.\s*\d+/.test(l.left)) {
       q = { no: questions.length + 1, id: '', section, numeric: false, type: '', optionIds: {}, status: '', chosen: null, correct: [],
-        body: { text: '', images: [], missing: 0 }, options: [], at: { page: l.page, top: l.top }, marks: [] };
-      questions.push(q); answers = false;
+        body: { text: '', images: [], missing: 0 }, options: [], at: pending || { page: l.page, top: l.top }, marks: [] };
+      pending = null; questions.push(q); answers = false;
     }
     if (!q) {
       const m = l.left.match(/^(Participant ID|Participant Name|Candidate ID|Candidate Name|Registration (?:Number|No\.?)|Roll (?:Number|No\.?)|Test Cent(?:er|re) Name|Test Date|Test Time|Subject)\s*:?\s*(.+)$/i);
       if (m) info.push([m[1], m[2].trim()]);
       continue;
     }
+    if (/^Options\s*1\s*\./.test(l.left) && !q.end) q.end = { page: l.page, top: Math.max(0, l.top - 6) };
     if (/^Ans\b/.test(l.left)) answers = true;
     const option = answers && l.left.match(/^(?:Ans\s*)?([1-8A-H])\s*\./); // options are numbered 1-4 or lettered A-D
     if (option) q.marks.push({ label: option[1], page: l.page, x: l.x, y: l.top });
@@ -194,9 +201,13 @@ async function readDigialmPdf(file) {
     });
   }
   canvas.width = canvas.height = 0;
-  const pages = heights.map((height, n) => ({ height, marks: sheet.questions.filter(q => q.at.page === n).map(q => ({ no: q.no, top: q.at.top })) }));
+  const pages = heights.map((height, n) => ({
+    height,
+    marks: sheet.questions.filter(q => q.at.page === n).map(q => ({ no: q.no, top: q.at.top })),
+    ends: Object.fromEntries(sheet.questions.filter(q => q.end && q.end.page === n).map(q => [q.no, q.end.top]))
+  }));
   // ticks or crosses present but no right option: mark "To check" instead of guessing
-  sheet.questions.forEach(q => { q.unread = !!q.coloured && !q.correct.length; delete q.marks; delete q.at; delete q.coloured; });
+  sheet.questions.forEach(q => { q.unread = !!q.coloured && !q.correct.length; delete q.marks; delete q.at; delete q.end; delete q.coloured; });
   try { await addQuestionImages(pdf, pages, sheet.questions); } catch (e) { console.error('Question pictures failed:', e); }
   // no ticks and no option IDs: the order of options cannot be matched with an official key
   sheet.noOptionIds = sheet.questions.every(q => !q.correct.length && !Object.keys(q.optionIds).length);
