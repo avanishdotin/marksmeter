@@ -131,3 +131,9 @@ EXAMS.filter(e => e.id.startsWith('csir')).forEach(e => {
 }
 
 console.log('All tests passed ✅');
+{ // "3, 4" in a key means both options are accepted
+  const { parseKey } = require('../public/keyfile.js');
+  const qs = [{ id: '48180461716', no: 1, optionIds: { 1: 'a', 2: 'b', 3: 'c', 4: 'd' }, type: 'MCQ' }, { id: '48180461717', no: 2, optionIds: { 1: 'e', 2: 'f', 3: 'g', 4: 'h' }, type: 'MCQ' }];
+  const r = parseKey(['48180461716 3, 4 48180461717 2'], qs);
+  assert.strictEqual(r.text, '48180461716 3,4\n48180461717 2');
+}

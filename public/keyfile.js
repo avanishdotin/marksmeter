@@ -23,7 +23,12 @@ function parseKey(lines, questions) {
     .replace(/\b([A-Za-z]{2}) ?- ?(\d) /, '$1-$2 ').replace(/(^| )- (?=\d)/g, '$1-').trim()).filter(Boolean);
   // 1. match by question ID (NTA style tables, any number of columns)
   const byId = new Map(questions.filter(q => String(q.id).length >= 3).map(q => [String(q.id), q]));
-  const tokens = rows.join(' ').split(/[\s,;|]+/).filter(Boolean);
+  // a comma after an answer ("3, 4") means the key accepts more than one option for that question
+  const tokens = [], more = [];
+  rows.join(' ').split(/[\s;|]+/).forEach(piece => piece.split(',').forEach((part, k, all) => {
+    if (part) { tokens.push(part); more.push(k < all.length - 1); }
+    else if (k > 0 && tokens.length) more[more.length - 1] = true;
+  }));
   for (let i = 0; i < tokens.length; i++) {
     const q = byId.get(tokens[i]);
     if (!q) continue;
@@ -34,13 +39,14 @@ function parseKey(lines, questions) {
       if (/^or$|^and$|^&$/i.test(t)) continue;
       if (new RegExp(`^${SPECIAL}$`).test(t) && !picked.length) { picked.push(t); break; }
       if (options.has(t)) { picked.push(t); continue; }
+      if (picked.length && more[j - 1] && /^[A-H1-8]$/i.test(t)) { picked.push(t); continue; } // "3, 4": more than one accepted
       if (picked.length) break;
       if (options.size && t.length >= 5) break; // an option ID that belongs to another question
       if (options.size && !/^[A-H1-8]$/.test(t)) continue;
       if (q.numeric && new RegExp(`^${NUMBER}$`).test(t)) {
         picked.push(/^to$/i.test(tokens[j + 1]) && tokens[j + 2] ? `${t} to ${tokens[j + 2]}` : t); break;
       }
-      if (/^[A-H1-8]$/i.test(t)) { picked.push(t); if (q.type !== 'MSQ') break; continue; }
+      if (/^[A-H1-8]$/i.test(t)) { picked.push(t); if (q.type !== 'MSQ' && !more[j]) break; continue; }
       break;
     }
     if (picked.length) add(tokens[i], picked.join(','));
