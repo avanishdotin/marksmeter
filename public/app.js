@@ -49,7 +49,11 @@ function showView(view) {
   $('report').dataset.view = view;
   [...$('views').children].forEach(b => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
-[...$('views').children].forEach(b => { b.onclick = () => showView(b.dataset.view); });
+// a tab press shows the new tab from its start, not at the old scroll position
+[...$('views').children].forEach(b => { b.onclick = () => {
+  showView(b.dataset.view);
+  scrollTo({ top: Math.max(0, $('stats').getBoundingClientRect().bottom + scrollY - 6), behavior: 'auto' });
+}; });
 showView('overview');
 function currentScheme() {
   const id = $('exam').value;
